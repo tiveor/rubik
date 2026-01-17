@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Rubik's Cube</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script>
+        // Intentar cargar cube.js desde múltiples fuentes
+        (function loadCubeJS() {
+            const sources = [
+                'https://cdn.jsdelivr.net/npm/cubejs@0.0.1/lib/cube.js',
+                'https://unpkg.com/cubejs@0.0.1/lib/cube.js',
+                'https://cdn.jsdelivr.net/gh/ldez/cubejs@master/lib/cube.js'
+            ];
+            
+            let loaded = false;
+            
+            function tryNext(index) {
+                if (index >= sources.length) {
+                    console.warn('Could not load cube.js from any source');
+                    return;
+                }
+                
+                const script = document.createElement('script');
+                script.src = sources[index];
+                script.onload = () => {
+                    console.log('Cube.js loaded successfully from:', sources[index]);
+                    loaded = true;
+                };
+                script.onerror = () => {
+                    console.warn('Failed to load cube.js from:', sources[index]);
+                    tryNext(index + 1);
+                };
+                document.head.appendChild(script);
+            }
+            
+            tryNext(0);
+        })();
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { margin: 0; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
+        #root { width: 100vw; height: 100vh; }
+        canvas { display: block; width: 100% !important; height: 100% !important; }
+        .slider { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #ddd; outline: none; }
+        .slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #3b82f6; cursor: pointer; }
+        .slider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #3b82f6; cursor: pointer; border: none; }
+        .move-item { padding: 4px 8px; margin: 2px; border-radius: 4px; display: inline-block; }
+        .move-item.current { background: #3b82f6; color: white; font-weight: bold; }
+        .move-item.past { background: #e5e7eb; }
+        .move-item.future { background: #f3f4f6; color: #9ca3af; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback, useMemo } = React;
+        
+        // Verificar disponibilidad de Cube.js al cargar
+        window.addEventListener('load', () => {
+            console.log('Window loaded. Cube available?', typeof Cube !== 'undefined');
+            if (typeof Cube !== 'undefined') {
+                console.log('Cube object:', Cube);
+            }
+        });
+        
+        // OrbitControls implementation
+        class OrbitControls {
+            constructor(camera, domElement) {
+                this.camera = camera;
+                this.domElement = domElement;
+                this.enabled = true;
+                this.target = new THREE.Vector3();
+                this.minDistance = 8;
+                this.maxDistance = 50;
+                this.minPolarAngle = 0;
+                this.maxPolarAngle = Math.PI;
+                this.enableDamping = true;
+                this.dampingFactor = 0.05;
+                this.rotateSpeed = 1.0;
+                this.zoomSpeed = 1.0;
+                
+                this._spherical = new THREE.Spherical();
+                this._sphericalDelta = new THREE.Spherical();
+                this._scale = 1;
+                this._panOffset = new THREE.Vector3();
+                this._rotateStart = new THREE.Vector2();
+                this._rotateEnd = new THREE.Vector2();
+                this._rotateDelta = new THREE.Vector2();
+                this._zoomStart = new THREE.Vector2();
+                this._zoomEnd = new THREE.Vector2();
+                this._zoomDelta = new THREE.Vector2();
+                
+                this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+                this.domElement.addEventListener('pointerdown', this._onPointerDown.bind(this));
+                this.domElement.addEventListener('wheel', this._onMouseWheel.bind(this));
+            }
+            
+            _onPointerDown(event) {
+                if (!this.enabled) return;
+                
+                const handlePointerMove = (e) => {
+                    const movementX = e.clientX - this._rotateStart.x;
+                    const movementY = e.clientY - this._rotateStart.y;
+                    
+                    this._rotateStart.set(e.clientX, e.clientY);
+                    this._sphericalDelta.theta -= 2 * Math.PI * movementX / this.domElement.clientHeight * this.rotateSpeed;
+                    this._sphericalDelta.phi -= 2 * Math.PI * movementY / this.domElement.clientHeight * this.rotateSpeed;
+                    this.update();
+                };
+                
+                const handlePointerUp = () => {
+                    this.domElement.removeEventListener('pointermove', handlePointerMove);
+                    this.domElement.removeEventListener('pointerup', handlePointerUp);
+                };
+                
+                this._rotateStart.set(event.clientX, event.clientY);
+                this.domElement.addEventListener('pointermove', handlePointerMove);
+                this.domElement.addEventListener('pointerup', handlePointerUp);
+            }
+            
+            _onMouseWheel(event) {
+                if (!this.enabled) return;
+                event.preventDefault();
+                
+                if (event.deltaY < 0) {
+                    this._scale /= 0.95;
+                } else {
+                    this._scale *= 0.95;
+                }
+                this.update();
+            }
+            
+            update() {
+                const offset = new THREE.Vector3();
+                offset.copy(this.camera.position).sub(this.target);
+                
+                this._spherical.setFromVector3(offset);
+                this._spherical.theta += this._sphericalDelta.theta;
+                this._spherical.phi += this._sphericalDelta.phi;
+                this._spherical.phi = Math.max(this.minPolarAngle, Math.min(this.maxPolarAngle, this._spherical.phi));
+                this._spherical.makeSafe();
+                this._spherical.radius *= this._scale;
+                this._spherical.radius = Math.max(this.minDistance, Math.min(this.maxDistance, this._spherical.radius));
+                
+                offset.setFromSpherical(this._spherical);
+                this.camera.position.copy(this.target).add(offset);
+                this.camera.lookAt(this.target);
+                
+                if (this.enableDamping) {
+                    this._sphericalDelta.theta *= (1 - this.dampingFactor);
+                    this._sphericalDelta.phi *= (1 - this.dampingFactor);
+                } else {
+                    this._sphericalDelta.set(0, 0, 0);
+                }
+                
+                this._scale = 1;
+                this._panOffset.set(0, 0, 0);
+            }
+            
+            dispose() {
+                this.domElement.removeEventListener('contextmenu', (e) => e.preventDefault());
+            }
+        }
+        
+        // Cube color mapping
+        const COLORS = {
+            W: 0xFFFFFF, // White
+            Y: 0xFFFF00, // Yellow
+            R: 0xFF0000, // Red
+            O: 0xFF8800, // Orange
+            B: 0x0000FF, // Blue
+            G: 0x00FF00, // Green
+            BLACK: 0x000000
+        };
+        
+        // Face to axis mapping
+        const FACE_AXES = {
+            U: 'y', D: 'y',
+            L: 'x', R: 'x',
+            F: 'z', B: 'z'
+        };
+        
+        // Cube state management
+        class CubeState {
+            constructor(size = 3) {
+                this.size = size;
+                this.cubelets = [];
+                this.moveHistory = [];
+                this.solutionMoves = [];
+                this.currentSolutionStep = 0;
+                this.isPlaying = false;
+                this.playbackSpeed = 1000; // milliseconds
+                this.timer = null;
+                this.isAnimating = false;
+                
+                // Para cube.js - rastrear el estado actual del cubo
+                if (size === 3 && typeof Cube !== 'undefined') {
+                    console.log('Initializing Cube.js instance');
+                    this.cubeJsInstance = Cube.fromString('UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB');
+                    console.log('Cube.js instance created:', this.cubeJsInstance);
+                } else {
+                    console.log('Cube.js not available or not 3x3 cube');
+                    this.cubeJsInstance = null;
+                }
+            }
+            
+            addCubelet(cubelet, position) {
+                this.cubelets.push({ mesh: cubelet, position: position.clone() });
+            }
+            
+            addMove(notation) {
+                this.moveHistory.push({ notation, timestamp: Date.now() });
+                
+                // Actualizar el estado de cube.js si es 3x3
+                if (this.size === 3 && this.cubeJsInstance) {
+                    try {
+                        this.cubeJsInstance.move(notation);
+                    } catch (e) {
+                        console.warn('Error updating cube.js state:', e);
+                    }
+                }
+            }
+            
+            undo() {
+                if (this.moveHistory.length === 0) return null;
+                const lastMove = this.moveHistory.pop();
+                
+                // Actualizar el estado de cube.js
+                if (this.size === 3 && this.cubeJsInstance) {
+                    const inverseMove = this.getInverseMove(lastMove.notation);
+                    try {
+                        this.cubeJsInstance.move(inverseMove);
+                    } catch (e) {
+                        console.warn('Error updating cube.js state:', e);
+                    }
+                }
+                
+                return this.getInverseMove(lastMove.notation);
+            }
+            
+            getInverseMove(move) {
+                if (move.endsWith("'")) return move.slice(0, -1);
+                if (move.endsWith("2")) return move;
+                return move + "'";
+            }
+            
+            getMoveCount() {
+                return this.moveHistory.length;
+            }
+            
+            clear() {
+                this.moveHistory = [];
+                // Resetear cube.js al estado resuelto
+                if (this.size === 3 && typeof Cube !== 'undefined') {
+                    this.cubeJsInstance = Cube.fromString('UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB');
+                }
+            }
+            
+            setSolution(moves) {
+                this.solutionMoves = moves;
+                this.currentSolutionStep = 0;
+                this.isPlaying = false;
+            }
+            
+            clearSolution() {
+                this.solutionMoves = [];
+                this.currentSolutionStep = 0;
+                this.isPlaying = false;
+                if (this.timer) {
+                    clearTimeout(this.timer);
+                    this.timer = null;
+                }
+            }
+        }
+        
+        // Main Rubik's Cube Component
+        function RubiksCube() {
+            const [cubeSize, setCubeSize] = useState(3);
+            const [moveCount, setMoveCount] = useState(0);
+            const [solutionMoves, setSolutionMoves] = useState([]);
+            const [currentStep, setCurrentStep] = useState(0);
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [playbackSpeed, setPlaybackSpeed] = useState(1000);
+            const [animationSpeed, setAnimationSpeed] = useState(300);
+            const [isSolving, setIsSolving] = useState(false);
+            const [history, setHistory] = useState([]);
+            
+            const canvasRef = useRef(null);
+            const sceneRef = useRef(null);
+            const cameraRef = useRef(null);
+            const rendererRef = useRef(null);
+            const controlsRef = useRef(null);
+            const cubeStateRef = useRef(null);
+            const animationFrameRef = useRef(null);
+            const playbackTimerRef = useRef(null);
+            
+            // Initialize Three.js scene
+            useEffect(() => {
+                if (!canvasRef.current) return;
+                
+                // Scene setup
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x1a1a1a);
+                sceneRef.current = scene;
+                
+                // Get parent element size
+                const parent = canvasRef.current.parentElement;
+                
+                // Camera setup
+                const camera = new THREE.PerspectiveCamera(
+                    45,
+                    parent.clientWidth / parent.clientHeight,
+                    0.1,
+                    1000
+                );
+                // Calcular distancia basada en el tamaño real del cubo
+                const cubeRealSize = cubeSize * 2.6; // 2.5 cubelet + 0.1 gap
+                camera.position.set(cubeRealSize * 1.8, cubeRealSize * 1.8, cubeRealSize * 1.8);
+                cameraRef.current = camera;
+                
+                // Renderer setup
+                const renderer = new THREE.WebGLRenderer({ 
+                    canvas: canvasRef.current, 
+                    antialias: true 
+                });
+                renderer.setSize(parent.clientWidth, parent.clientHeight);
+                renderer.setPixelRatio(window.devicePixelRatio);
+                renderer.shadowMap.enabled = true;
+                rendererRef.current = renderer;
+                
+                // Lighting
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(5, 5, 5);
+                directionalLight.castShadow = true;
+                scene.add(directionalLight);
+                
+                // Controls
+                const controls = new OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+                controlsRef.current = controls;
+                
+                // Initialize cube
+                cubeStateRef.current = new CubeState(cubeSize);
+                createCube(scene, cubeSize);
+                
+                // Animation loop
+                function animate() {
+                    animationFrameRef.current = requestAnimationFrame(animate);
+                    controls.update();
+                    renderer.render(scene, camera);
+                }
+                animate();
+                
+                // Handle resize
+                const handleResize = () => {
+                    if (!canvasRef.current) return;
+                    const parent = canvasRef.current.parentElement;
+                    const width = parent.clientWidth;
+                    const height = parent.clientHeight;
+                    camera.aspect = width / height;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(width, height);
+                };
+                window.addEventListener('resize', handleResize);
+                
+                // Keyboard controls
+                const handleKeyPress = (e) => {
+                    if (cubeStateRef.current.isAnimating) return;
+                    
+                    const key = e.key.toUpperCase();
+                    const moves = {
+                        'U': 'U', 'D': 'D', 'L': 'L', 'R': 'R', 'F': 'F', 'B': 'B'
+                    };
+                    
+                    if (moves[key]) {
+                        const notation = e.shiftKey ? moves[key] + "'" : moves[key];
+                        executeMove(notation);
+                    } else if (key === 'Z' && e.ctrlKey) {
+                        undoMove();
+                    }
+                };
+                window.addEventListener('keydown', handleKeyPress);
+                
+                return () => {
+                    window.removeEventListener('resize', handleResize);
+                    window.removeEventListener('keydown', handleKeyPress);
+                    if (animationFrameRef.current) {
+                        cancelAnimationFrame(animationFrameRef.current);
+                    }
+                    if (playbackTimerRef.current) {
+                        clearTimeout(playbackTimerRef.current);
+                    }
+                    controls.dispose();
+                    renderer.dispose();
+                };
+            }, [cubeSize]);
+            
+            // Create cube geometry
+            const createCube = (scene, size) => {
+                // Clear existing cubelets
+                while (scene.children.length > 2) {
+                    const obj = scene.children[2];
+                    scene.remove(obj);
+                    if (obj.geometry) obj.geometry.dispose();
+                    if (obj.material) {
+                        if (Array.isArray(obj.material)) {
+                            obj.material.forEach(m => m.dispose());
+                        } else {
+                            obj.material.dispose();
+                        }
+                    }
+                }
+                
+                const offset = (size - 1) / 2;
+                const gap = 0.1;
+                const cubeletSize = 2.5; // Aumentado significativamente
+                
+                for (let x = 0; x < size; x++) {
+                    for (let y = 0; y < size; y++) {
+                        for (let z = 0; z < size; z++) {
+                            // Skip internal pieces
+                            if (x > 0 && x < size - 1 && 
+                                y > 0 && y < size - 1 && 
+                                z > 0 && z < size - 1) continue;
+                            
+                            const geometry = new THREE.BoxGeometry(cubeletSize, cubeletSize, cubeletSize);
+                            
+                            // Create materials for each face
+                            const materials = [];
+                            
+                            // Right (X+), Left (X-), Top (Y+), Bottom (Y-), Front (Z+), Back (Z-)
+                            const faceColors = [
+                                x === size - 1 ? COLORS.R : COLORS.BLACK,  // Right - Red
+                                x === 0 ? COLORS.O : COLORS.BLACK,         // Left - Orange
+                                y === size - 1 ? COLORS.W : COLORS.BLACK,  // Top - White
+                                y === 0 ? COLORS.Y : COLORS.BLACK,         // Bottom - Yellow
+                                z === size - 1 ? COLORS.G : COLORS.BLACK,  // Front - Green
+                                z === 0 ? COLORS.B : COLORS.BLACK          // Back - Blue
+                            ];
+                            
+                            faceColors.forEach(color => {
+                                materials.push(new THREE.MeshStandardMaterial({ 
+                                    color: color,
+                                    roughness: 0.7,
+                                    metalness: 0.1
+                                }));
+                            });
+                            
+                            const cubelet = new THREE.Mesh(geometry, materials);
+                            
+                            const position = new THREE.Vector3(
+                                (x - offset) * (cubeletSize + gap),
+                                (y - offset) * (cubeletSize + gap),
+                                (z - offset) * (cubeletSize + gap)
+                            );
+                            
+                            cubelet.position.copy(position);
+                            
+                            // Add edges
+                            const edges = new THREE.EdgesGeometry(geometry);
+                            const line = new THREE.LineSegments(
+                                edges, 
+                                new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 3 })
+                            );
+                            cubelet.add(line);
+                            
+                            scene.add(cubelet);
+                            cubeStateRef.current.addCubelet(cubelet, position);
+                        }
+                    }
+                }
+            };
+            
+            // Execute a move
+            const executeMove = useCallback((notation, animate = true) => {
+                if (cubeStateRef.current.isAnimating) return;
+                
+                cubeStateRef.current.isAnimating = true;
+                
+                const face = notation[0];
+                const isPrime = notation.includes("'");
+                const isDouble = notation.includes("2");
+                
+                let angle = Math.PI / 2;
+                if (isPrime) angle = -angle;
+                if (isDouble) angle *= 2;
+                
+                const axis = FACE_AXES[face];
+                const layer = getLayerCubelets(face);
+                
+                if (layer.length === 0) {
+                    cubeStateRef.current.isAnimating = false;
+                    return;
+                }
+                
+                // Create rotation group
+                const rotationGroup = new THREE.Group();
+                sceneRef.current.add(rotationGroup);
+                
+                layer.forEach(cubelet => {
+                    sceneRef.current.remove(cubelet);
+                    rotationGroup.add(cubelet);
+                });
+                
+                // Animate rotation
+                if (animate) {
+                    gsap.to(rotationGroup.rotation, {
+                        [axis]: angle,
+                        duration: animationSpeed / 1000,
+                        ease: "power2.inOut",
+                        onComplete: () => {
+                            // Update positions and rotations correctly
+                            rotationGroup.updateMatrixWorld();
+                            layer.forEach(cubelet => {
+                                // Get world position and quaternion
+                                const worldPos = new THREE.Vector3();
+                                const worldQuat = new THREE.Quaternion();
+                                cubelet.getWorldPosition(worldPos);
+                                cubelet.getWorldQuaternion(worldQuat);
+                                
+                                // Remove from group
+                                rotationGroup.remove(cubelet);
+                                
+                                // Apply world transforms
+                                cubelet.position.copy(worldPos);
+                                cubelet.quaternion.copy(worldQuat);
+                                
+                                // Add back to scene
+                                sceneRef.current.add(cubelet);
+                            });
+                            sceneRef.current.remove(rotationGroup);
+                            cubeStateRef.current.isAnimating = false;
+                            
+                            // Update history
+                            cubeStateRef.current.addMove(notation);
+                            setMoveCount(cubeStateRef.current.getMoveCount());
+                            setHistory([...cubeStateRef.current.moveHistory]);
+                        }
+                    });
+                } else {
+                    rotationGroup.rotation[axis] = angle;
+                    rotationGroup.updateMatrixWorld();
+                    layer.forEach(cubelet => {
+                        // Get world position and quaternion
+                        const worldPos = new THREE.Vector3();
+                        const worldQuat = new THREE.Quaternion();
+                        cubelet.getWorldPosition(worldPos);
+                        cubelet.getWorldQuaternion(worldQuat);
+                        
+                        // Remove from group
+                        rotationGroup.remove(cubelet);
+                        
+                        // Apply world transforms
+                        cubelet.position.copy(worldPos);
+                        cubelet.quaternion.copy(worldQuat);
+                        
+                        // Add back to scene
+                        sceneRef.current.add(cubelet);
+                    });
+                    sceneRef.current.remove(rotationGroup);
+                    cubeStateRef.current.isAnimating = false;
+                    
+                    cubeStateRef.current.addMove(notation);
+                    setMoveCount(cubeStateRef.current.getMoveCount());
+                    setHistory([...cubeStateRef.current.moveHistory]);
+                }
+            }, [animationSpeed]);
+            
+            // Get cubelets in a specific layer
+            const getLayerCubelets = (face) => {
+                const size = cubeSize;
+                const offset = (size - 1) / 2 * 2.6; // Ajustado al tamaño real (2.5 + 0.1)
+                const tolerance = 1.4; // Aumentado para el tamaño de cubelet más grande
+                const cubelets = [];
+                
+                cubeStateRef.current.cubelets.forEach(({ mesh }) => {
+                    const pos = mesh.position;
+                    let isInLayer = false;
+                    
+                    switch(face) {
+                        case 'U':
+                            isInLayer = Math.abs(pos.y - offset) < tolerance;
+                            break;
+                        case 'D':
+                            isInLayer = Math.abs(pos.y + offset) < tolerance;
+                            break;
+                        case 'R':
+                            isInLayer = Math.abs(pos.x - offset) < tolerance;
+                            break;
+                        case 'L':
+                            isInLayer = Math.abs(pos.x + offset) < tolerance;
+                            break;
+                        case 'F':
+                            isInLayer = Math.abs(pos.z - offset) < tolerance;
+                            break;
+                        case 'B':
+                            isInLayer = Math.abs(pos.z + offset) < tolerance;
+                            break;
+                    }
+                    
+                    if (isInLayer) {
+                        cubelets.push(mesh);
+                    }
+                });
+                
+                return cubelets;
+            };
+            
+            // Scramble cube
+            const scrambleCube = useCallback(() => {
+                if (cubeStateRef.current.isAnimating) return;
+                
+                const moves = generateScramble(cubeSize);
+                cubeStateRef.current.clear();
+                setMoveCount(0);
+                setSolutionMoves([]);
+                setCurrentStep(0);
+                setHistory([]);
+                
+                let index = 0;
+                const executeNext = () => {
+                    if (index < moves.length) {
+                        executeMove(moves[index], true);
+                        index++;
+                        setTimeout(executeNext, animationSpeed + 50);
+                    }
+                };
+                executeNext();
+            }, [cubeSize, animationSpeed, executeMove]);
+            
+            // Generate scramble moves
+            const generateScramble = (size) => {
+                const moveCount = size === 3 ? 25 : size === 4 ? 40 : 60;
+                const faces = ['U', 'D', 'L', 'R', 'F', 'B'];
+                const modifiers = ['', "'", '2'];
+                const moves = [];
+                let lastFace = null;
+                
+                for (let i = 0; i < moveCount; i++) {
+                    let face;
+                    do {
+                        face = faces[Math.floor(Math.random() * faces.length)];
+                    } while (face === lastFace);
+                    
+                    const modifier = modifiers[Math.floor(Math.random() * modifiers.length)];
+                    moves.push(face + modifier);
+                    lastFace = face;
+                }
+                
+                return moves;
+            };
+            
+            // Solve cube using smart inversion
+            const solveCube = useCallback(() => {
+                // Detener cualquier reproducción en curso
+                setIsPlaying(false);
+                if (playbackTimerRef.current) {
+                    clearTimeout(playbackTimerRef.current);
+                    playbackTimerRef.current = null;
+                }
+                
+                setIsSolving(true);
+                
+                setTimeout(() => {
+                    try {
+                        let solution = [];
+                        
+                        // Verificar si cube.js está disponible
+                        const cubeJsAvailable = typeof Cube !== 'undefined' && cubeStateRef.current.cubeJsInstance;
+                        console.log('Cube.js available for solving?', cubeJsAvailable);
+                        
+                        if (cubeSize === 3 && cubeJsAvailable) {
+                            // Usar cube.js para resolver el cubo 3x3
+                            console.log('Attempting to solve with cube.js');
+                            try {
+                                const solutionString = cubeStateRef.current.cubeJsInstance.solve();
+                                console.log('Cube.js solution string:', solutionString);
+                                
+                                if (solutionString && solutionString.trim()) {
+                                    solution = solutionString.trim().split(/\s+/);
+                                    console.log('Parsed solution:', solution);
+                                } else {
+                                    console.log('Cube already solved or empty solution');
+                                    solution = [];
+                                }
+                            } catch (solveError) {
+                                console.error('Error calling cube.js solve():', solveError);
+                                throw solveError; // Re-throw to use fallback
+                            }
+                        } else {
+                            // Fallback: invertir el historial de movimientos
+                            console.log('Using fallback: inverting move history');
+                            console.log('Move history length:', cubeStateRef.current.moveHistory.length);
+                            
+                            if (cubeStateRef.current.moveHistory.length === 0) {
+                                alert('El cubo ya está resuelto o no hay movimientos para invertir.');
+                                setSolutionMoves([]);
+                                setCurrentStep(0);
+                                setIsSolving(false);
+                                return;
+                            }
+                            
+                            // Invertir todos los movimientos
+                            for (let i = cubeStateRef.current.moveHistory.length - 1; i >= 0; i--) {
+                                const move = cubeStateRef.current.moveHistory[i].notation;
+                                solution.push(cubeStateRef.current.getInverseMove(move));
+                            }
+                            
+                            console.log('Inverted solution:', solution);
+                        }
+                        
+                        console.log('Final solution array:', solution);
+                        setSolutionMoves(solution);
+                        setCurrentStep(0);
+                        cubeStateRef.current.setSolution(solution);
+                        setIsSolving(false);
+                    } catch (error) {
+                        console.error('Error in solve function:', error);
+                        // Fallback final: invertir historial
+                        const solution = [];
+                        for (let i = cubeStateRef.current.moveHistory.length - 1; i >= 0; i--) {
+                            const move = cubeStateRef.current.moveHistory[i].notation;
+                            solution.push(cubeStateRef.current.getInverseMove(move));
+                        }
+                        console.log('Emergency fallback solution:', solution);
+                        setSolutionMoves(solution);
+                        setCurrentStep(0);
+                        cubeStateRef.current.setSolution(solution);
+                        setIsSolving(false);
+                    }
+                }, 1000);
+            }, [cubeSize]);
+            
+            // Solution playback controls
+            const stepForward = useCallback(() => {
+                setIsPlaying(false); // Detener playback automático
+                if (playbackTimerRef.current) {
+                    clearTimeout(playbackTimerRef.current);
+                    playbackTimerRef.current = null;
+                }
+                if (currentStep < solutionMoves.length) {
+                    executeMove(solutionMoves[currentStep], true);
+                    setCurrentStep(prev => prev + 1);
+                }
+            }, [currentStep, solutionMoves, executeMove]);
+            
+            const stepBackward = useCallback(() => {
+                setIsPlaying(false); // Detener playback automático
+                if (playbackTimerRef.current) {
+                    clearTimeout(playbackTimerRef.current);
+                    playbackTimerRef.current = null;
+                }
+                if (currentStep > 0) {
+                    const prevMove = solutionMoves[currentStep - 1];
+                    const inverseMove = cubeStateRef.current.getInverseMove(prevMove);
+                    executeMove(inverseMove, true);
+                    setCurrentStep(prev => prev - 1);
+                }
+            }, [currentStep, solutionMoves, executeMove]);
+            
+            const jumpToStart = useCallback(() => {
+                setIsPlaying(false); // Detener playback automático
+                if (playbackTimerRef.current) {
+                    clearTimeout(playbackTimerRef.current);
+                    playbackTimerRef.current = null;
+                }
+                for (let i = currentStep - 1; i >= 0; i--) {
+                    const inverseMove = cubeStateRef.current.getInverseMove(solutionMoves[i]);
+                    executeMove(inverseMove, false);
+                }
+                setCurrentStep(0);
+            }, [currentStep, solutionMoves, executeMove]);
+            
+            const jumpToEnd = useCallback(() => {
+                setIsPlaying(false); // Detener playback automático
+                if (playbackTimerRef.current) {
+                    clearTimeout(playbackTimerRef.current);
+                    playbackTimerRef.current = null;
+                }
+                for (let i = currentStep; i < solutionMoves.length; i++) {
+                    executeMove(solutionMoves[i], false);
+                }
+                setCurrentStep(solutionMoves.length);
+            }, [currentStep, solutionMoves, executeMove]);
+            
+            const togglePlayback = useCallback(() => {
+                setIsPlaying(prev => !prev);
+                if (playbackTimerRef.current) {
+                    clearTimeout(playbackTimerRef.current);
+                    playbackTimerRef.current = null;
+                }
+            }, []);
+            
+            // Manejar reproducción automática
+            useEffect(() => {
+                if (!isPlaying || currentStep >= solutionMoves.length) {
+                    if (playbackTimerRef.current) {
+                        clearTimeout(playbackTimerRef.current);
+                        playbackTimerRef.current = null;
+                    }
+                    if (currentStep >= solutionMoves.length && isPlaying) {
+                        setIsPlaying(false);
+                    }
+                    return;
+                }
+                
+                // Ejecutar el siguiente movimiento después del delay
+                playbackTimerRef.current = setTimeout(() => {
+                    if (currentStep < solutionMoves.length) {
+                        executeMove(solutionMoves[currentStep], true);
+                        setCurrentStep(prev => prev + 1);
+                    }
+                }, playbackSpeed);
+                
+                return () => {
+                    if (playbackTimerRef.current) {
+                        clearTimeout(playbackTimerRef.current);
+                        playbackTimerRef.current = null;
+                    }
+                };
+            }, [isPlaying, currentStep, solutionMoves.length, playbackSpeed, executeMove, solutionMoves]);
+            
+            // Undo move
+            const undoMove = useCallback(() => {
+                const inverseMove = cubeStateRef.current.undo();
+                if (inverseMove) {
+                    executeMove(inverseMove, true);
+                }
+            }, [executeMove]);
+            
+            // Reset cube
+            const resetCube = useCallback(() => {
+                if (sceneRef.current && cameraRef.current) {
+                    cubeStateRef.current = new CubeState(cubeSize);
+                    createCube(sceneRef.current, cubeSize);
+                    setMoveCount(0);
+                    setSolutionMoves([]);
+                    setCurrentStep(0);
+                    setHistory([]);
+                }
+            }, [cubeSize]);
+            
+            // Change cube size
+            const handleSizeChange = (newSize) => {
+                setCubeSize(newSize);
+                resetCube();
+            };
+            
+            return (
+                <div className="flex h-screen bg-gray-900 text-white">
+                    {/* Canvas */}
+                    <div className="flex-1 relative overflow-hidden">
+                        <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+                    </div>
+                    
+                    {/* Control Panel */}
+                    <div className="w-80 bg-gray-800 p-6 overflow-y-auto flex-shrink-0">
+                        <h1 className="text-2xl font-bold mb-6">Rubik's Cube</h1>
+                        
+                        {/* Size Selector */}
+                        <div className="mb-6">
+                            <label className="block text-sm font-medium mb-2">Cube Size</label>
+                            <select 
+                                value={cubeSize}
+                                onChange={(e) => handleSizeChange(parseInt(e.target.value))}
+                                className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2"
+                            >
+                                <option value={3}>3x3x3</option>
+                                <option value={4}>4x4x4</option>
+                                <option value={5}>5x5x5</option>
+                            </select>
+                        </div>
+                        
+                        {/* Move Counter */}
+                        <div className="mb-6 p-4 bg-gray-700 rounded">
+                            <div className="text-sm text-gray-400">Moves</div>
+                            <div className="text-3xl font-bold">{moveCount}</div>
+                        </div>
+                        
+                        {/* Main Controls */}
+                        <div className="space-y-3 mb-6">
+                            <button
+                                onClick={scrambleCube}
+                                disabled={cubeStateRef.current?.isAnimating}
+                                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 px-4 py-2 rounded font-medium transition"
+                            >
+                                Scramble
+                            </button>
+                            
+                            <button
+                                onClick={solveCube}
+                                disabled={isSolving || cubeStateRef.current?.isAnimating}
+                                className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-600 px-4 py-2 rounded font-medium transition"
+                            >
+                                {isSolving ? 'Solving...' : 'Solve'}
+                            </button>
+                            
+                            <button
+                                onClick={resetCube}
+                                className="w-full bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded font-medium transition"
+                            >
+                                Reset
+                            </button>
+                            
+                            <button
+                                onClick={undoMove}
+                                disabled={moveCount === 0 || cubeStateRef.current?.isAnimating}
+                                className="w-full bg-gray-600 hover:bg-gray-700 disabled:bg-gray-500 px-4 py-2 rounded font-medium transition"
+                            >
+                                Undo
+                            </button>
+                        </div>
+                        
+                        {/* Animation Speed */}
+                        <div className="mb-6">
+                            <label className="block text-sm font-medium mb-2">
+                                Animation Speed: {animationSpeed}ms
+                            </label>
+                            <input
+                                type="range"
+                                min="50"
+                                max="1000"
+                                step="50"
+                                value={animationSpeed}
+                                onChange={(e) => setAnimationSpeed(parseInt(e.target.value))}
+                                className="slider w-full"
+                            />
+                        </div>
+                        
+                        {/* Solution Playback */}
+                        {solutionMoves.length > 0 && (
+                            <div className="mb-6 p-4 bg-gray-700 rounded">
+                                <h3 className="font-semibold mb-3">Solution Playback</h3>
+                                
+                                <div className="text-center mb-3">
+                                    <span className="text-lg">
+                                        Step {currentStep} of {solutionMoves.length}
+                                    </span>
+                                </div>
+                                
+                                {/* Playback Controls */}
+                                <div className="flex justify-center gap-2 mb-4">
+                                    <button
+                                        onClick={jumpToStart}
+                                        disabled={currentStep === 0}
+                                        className="px-3 py-2 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-800 rounded"
+                                        title="Jump to start"
+                                    >
+                                        ⏮
+                                    </button>
+                                    <button
+                                        onClick={stepBackward}
+                                        disabled={currentStep === 0}
+                                        className="px-3 py-2 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-800 rounded"
+                                        title="Previous step"
+                                    >
+                                        ◀
+                                    </button>
+                                    <button
+                                        onClick={togglePlayback}
+                                        disabled={currentStep >= solutionMoves.length}
+                                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-800 rounded font-medium"
+                                    >
+                                        {isPlaying ? '⏸ Pause' : '▶ Play'}
+                                    </button>
+                                    <button
+                                        onClick={stepForward}
+                                        disabled={currentStep >= solutionMoves.length}
+                                        className="px-3 py-2 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-800 rounded"
+                                        title="Next step"
+                                    >
+                                        ▶
+                                    </button>
+                                    <button
+                                        onClick={jumpToEnd}
+                                        disabled={currentStep >= solutionMoves.length}
+                                        className="px-3 py-2 bg-gray-600 hover:bg-gray-500 disabled:bg-gray-800 rounded"
+                                        title="Jump to end"
+                                    >
+                                        ⏭
+                                    </button>
+                                </div>
+                                
+                                {/* Playback Speed */}
+                                <div className="mb-4">
+                                    <label className="block text-sm font-medium mb-2">
+                                        Playback Speed: {(playbackSpeed / 1000).toFixed(1)}s per move
+                                    </label>
+                                    <input
+                                        type="range"
+                                        min="100"
+                                        max="5000"
+                                        step="100"
+                                        value={playbackSpeed}
+                                        onChange={(e) => setPlaybackSpeed(parseInt(e.target.value))}
+                                        className="slider w-full"
+                                    />
+                                </div>
+                                
+                                {/* Solution Moves */}
+                                <div className="bg-gray-800 p-3 rounded max-h-40 overflow-y-auto">
+                                    <div className="text-xs font-semibold mb-2">Solution:</div>
+                                    <div className="flex flex-wrap gap-1">
+                                        {solutionMoves.map((move, index) => (
+                                            <span
+                                                key={index}
+                                                className={`move-item ${
+                                                    index === currentStep ? 'current' :
+                                                    index < currentStep ? 'past' : 'future'
+                                                }`}
+                                            >
+                                                {move}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        
+                        {/* Move History */}
+                        <div className="bg-gray-700 p-4 rounded">
+                            <h3 className="font-semibold mb-2">Move History</h3>
+                            <div className="max-h-40 overflow-y-auto text-sm">
+                                {history.length === 0 ? (
+                                    <div className="text-gray-400">No moves yet</div>
+                                ) : (
+                                    <div className="flex flex-wrap gap-1">
+                                        {history.map((move, index) => (
+                                            <span key={index} className="bg-gray-600 px-2 py-1 rounded">
+                                                {move.notation}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                        
+                        {/* Keyboard Shortcuts */}
+                        <div className="mt-6 text-xs text-gray-400">
+                            <div className="font-semibold mb-1">Keyboard Shortcuts:</div>
+                            <div>U/D/L/R/F/B - Face rotations</div>
+                            <div>Shift + key - Prime rotation</div>
+                            <div>Ctrl+Z - Undo</div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+        
+        // Render app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<RubiksCube />);
+    </script>
+</body>
+</html>

@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Interactive Rubik's Cube</title>
+  <style>
+    :root {
+      --bg-color: #1a1a1a;
+      --panel-bg: rgba(0, 0, 0, 0.85);
+      --text-color: #e0e0e0;
+      --accent-color: #4caf50;
+      --btn-hover: #66bb6a;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: var(--text-color);
+      user-select: none;
+    }
+
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    /* UI Overlay */
+    #ui-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+
+    /* Side Panels */
+    .panel {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      backdrop-filter: blur(5px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      max-height: 90vh;
+    }
+
+    .left-panel {
+      width: 250px;
+    }
+
+    .right-panel {
+      width: 220px;
+      align-items: center;
+    }
+
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.2rem;
+      text-align: center;
+      color: var(--accent-color);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    /* Move Buttons Grid */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .control-btn {
+      background: #333;
+      color: white;
+      border: 1px solid #555;
+      border-radius: 6px;
+      padding: 10px 0;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+      font-family: monospace;
+      font-size: 1.1rem;
+    }
+
+    .control-btn:hover {
+      background: #444;
+      border-color: #777;
+      transform: translateY(-2px);
+    }
+
+    .control-btn:active {
+      transform: translateY(0);
+    }
+
+    /* Main Action Buttons */
+    .action-btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.3s;
+      text-transform: uppercase;
+    }
+
+    .btn-scramble {
+      background-color: #ff9800;
+      color: #000;
+    }
+
+    .btn-scramble:hover {
+      background-color: #ffb74d;
+    }
+
+    .btn-solve {
+      background-color: var(--accent-color);
+      color: white;
+    }
+
+    .btn-solve:hover {
+      background-color: var(--btn-hover);
+    }
+
+    .btn-reset {
+      background-color: #f44336;
+      color: white;
+    }
+
+    .btn-reset:hover {
+      background-color: #ef5350;
+    }
+
+    /* History Log */
+    #history-log {
+      flex-grow: 1;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 6px;
+      padding: 10px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.9rem;
+      display: flex;
+      flex-direction: column-reverse;
+      /* Newest at bottom visually, or adjust logic */
+      border: 1px solid #333;
+    }
+
+    .log-entry {
+      padding: 2px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .log-entry:last-child {
+      border-bottom: none;
+    }
+
+    .log-scramble {
+      color: #ffb74d;
+    }
+
+    .log-solve {
+      color: #81c784;
+    }
+
+    /* Mobile Adjustments */
+    @media (max-width: 768px) {
+      #ui-container {
+        flex-direction: column;
+        padding: 10px;
+        pointer-events: none;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: none;
+        flex-direction: row;
+        flex-wrap: wrap;
+        padding: 10px;
+        max-height: 15vh;
+        overflow-y: auto;
+      }
+
+      .left-panel {
+        order: 2;
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        height: auto;
+        max-height: 30vh;
+        border-radius: 12px 12px 0 0;
+      }
+
+      .right-panel {
+        order: 1;
+        width: 100%;
+        justify-content: space-between;
+        background: transparent;
+        border: none;
+        backdrop-filter: none;
+      }
+
+      .controls-grid {
+        width: 100%;
+        grid-template-columns: repeat(6, 1fr);
+      }
+
+      #history-log {
+        display: none;
+        /* Hide history on mobile to save space */
+      }
+
+      h2 {
+        display: none;
+      }
+
+      .action-btn {
+        width: 30%;
+        font-size: 0.8rem;
+      }
+    }
+
+    /* Instructions */
+    .instructions {
+      font-size: 0.8rem;
+      color: #aaa;
+      text-align: center;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="canvas-container"></div>
+
+  <div id="ui-container">
+    <!-- Manual Controls -->
+    <div class="panel left-panel">
+      <h2>Controls</h2>
+      <div class="controls-grid">
+        <!-- Faces: U D F B R L -->
+        <button class="control-btn" onclick="queueMove('U')">U</button>
+        <button class="control-btn" onclick="queueMove('F')">F</button>
+        <button class="control-btn" onclick="queueMove('R')">R</button>
+
+        <button class="control-btn" onclick="queueMove('D')">D</button>
+        <button class="control-btn" onclick="queueMove('B')">B</button>
+        <button class="control-btn" onclick="queueMove('L')">L</button>
+
+        <!-- Primes -->
+        <button class="control-btn" onclick="queueMove('U\'')">U'</button>
+        <button class="control-btn" onclick="queueMove('F\'')">F'</button>
+        <button class="control-btn" onclick="queueMove('R\'')">R'</button>
+
+        <button class="control-btn" onclick="queueMove('D\'')">D'</button>
+        <button class="control-btn" onclick="queueMove('B\'')">B'</button>
+        <button class="control-btn" onclick="queueMove('L\'')">L'</button>
+      </div>
+
+      <div id="history-log">
+        <div class="log-entry" style="color: #666;">Ready...</div>
+      </div>
+      <div class="instructions">Drag to rotate view. Use buttons to rotate faces.</div>
+    </div>
+
+    <!-- Game Actions -->
+    <div class="panel right-panel">
+      <h2>Actions</h2>
+      <button class="action-btn btn-scramble" onclick="scrambleCube()">Mix Up</button>
+      <button class="action-btn btn-solve" onclick="solveCube()">Solve</button>
+      <button class="action-btn btn-reset" onclick="resetCube()">Reset</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- Configuration ---
+    const CUBE_SIZE = 1;
+    const SPACING = 0.05;
+    const ANIMATION_SPEED = 300; // ms per 90 degree turn
+
+    // Colors for faces (Standard Scheme)
+    // Right(x+): Red, Left(x-): Orange, Up(y+): White, Down(y-): Yellow, Front(z+): Green, Back(z-): Blue
+    const COLORS = {
+      base: 0x111111, // Internal black plastic
+      R: 0xb90000, // Red
+      L: 0xff5900, // Orange
+      U: 0xffffff, // White
+      D: 0xffd500, // Yellow
+      F: 0x009b48, // Green
+      B: 0x0045ad  // Blue
+    };
+
+    // --- Global State ---
+    let scene, camera, renderer, controls;
+    let allCubies = []; // Array of meshes
+    let isAnimating = false;
+    let moveQueue = [];
+    let moveHistory = []; // Stack of moves applied {axis, direction, notation}
+    const pivot = new THREE.Object3D(); // Helper for rotation
+
+    // Notation Mapping
+    // Axis: 'x', 'y', 'z'
+    // Direction: -1 (clockwise relative to axis), 1 (counter-clockwise)
+    // Wait, standard notation:
+    // R (Right face, X+): Clockwise around X is -X direction visually?
+    // Let's define rotations mathematically. 
+    // ThreeJS rotation is Right-Hand Rule. Thumb along axis, fingers curl positive.
+
+    // Moves definitions
+    const MOVES = {
+      'R': { axis: 'x', layer: 1, angle: -Math.PI / 2 }, // Right Face Clockwise
+      "R'": { axis: 'x', layer: 1, angle: Math.PI / 2 },
+      'L': { axis: 'x', layer: -1, angle: Math.PI / 2 }, // Left Face Clockwise (looking at left face)
+      "L'": { axis: 'x', layer: -1, angle: -Math.PI / 2 },
+      'U': { axis: 'y', layer: 1, angle: -Math.PI / 2 }, // Up Face Clockwise
+      "U'": { axis: 'y', layer: 1, angle: Math.PI / 2 },
+      'D': { axis: 'y', layer: -1, angle: Math.PI / 2 }, // Down Face Clockwise (looking at bottom)
+      "D'": { axis: 'y', layer: -1, angle: -Math.PI / 2 },
+      'F': { axis: 'z', layer: 1, angle: -Math.PI / 2 }, // Front Face Clockwise
+      "F'": { axis: 'z', layer: 1, angle: Math.PI / 2 },
+      'B': { axis: 'z', layer: -1, angle: Math.PI / 2 }, // Back Face Clockwise (looking at back)
+      "B'": { axis: 'z', layer: -1, angle: -Math.PI / 2 },
+    };
+
+    init();
+    animate();
+
+    function init() {
+      // Setup Scene
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x222222);
+
+      // Camera
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(5, 5, 7);
+      camera.lookAt(0, 0, 0);
+
+      // Renderer
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      container.appendChild(renderer.domElement);
+
+      // Controls
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.enablePan = false;
+      controls.minDistance = 3;
+      controls.maxDistance = 15;
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+      scene.add(ambientLight);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      dirLight.position.set(10, 20, 10);
+      scene.add(dirLight);
+      const backLight = new THREE.DirectionalLight(0xffffff, 0.5);
+      backLight.position.set(-10, -10, -10);
+      scene.add(backLight);
+
+      // Build Cube
+      scene.add(pivot); // Add pivot to scene
+      createRubiksCube();
+
+      // Event Listeners
+      window.addEventListener('resize', onWindowResize);
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (isAnimating && moveQueue.length > 2) return; // Prevent spamming
+        const key = e.key.toUpperCase();
+        const shift = e.shiftKey;
+        const move = key + (shift ? "'" : "");
+        if (MOVES[move]) queueMove(move);
+      });
+    }
+
+    function createRubiksCube() {
+      // Clear existing
+      allCubies.forEach(c => scene.remove(c));
+      allCubies = [];
+      moveHistory = [];
+      updateHistoryUI("Reset", true);
+
+      const geometry = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+
+      // Generate materials for each face of a single cubie
+      // Order: Right(x+), Left(x-), Top(y+), Bottom(y-), Front(z+), Back(z-)
+
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          for (let z = -1; z <= 1; z++) {
+
+            // Materials
+            // If face is on the outside, give it a color. Otherwise black.
+            const materials = [
+              new THREE.MeshStandardMaterial({ color: x === 1 ? COLORS.R : COLORS.base, roughness: 0.2 }),
+              new THREE.MeshStandardMaterial({ color: x === -1 ? COLORS.L : COLORS.base, roughness: 0.2 }),
+              new THREE.MeshStandardMaterial({ color: y === 1 ? COLORS.U : COLORS.base, roughness: 0.2 }),
+              new THREE.MeshStandardMaterial({ color: y === -1 ? COLORS.D : COLORS.base, roughness: 0.2 }),
+              new THREE.MeshStandardMaterial({ color: z === 1 ? COLORS.F : COLORS.base, roughness: 0.2 }),
+              new THREE.MeshStandardMaterial({ color: z === -1 ? COLORS.B : COLORS.base, roughness: 0.2 }),
+            ];
+
+            const cubie = new THREE.Mesh(geometry, materials);
+
+            // Position with spacing
+            cubie.position.set(
+              x * (CUBE_SIZE + SPACING),
+              y * (CUBE_SIZE + SPACING),
+              z * (CUBE_SIZE + SPACING)
+            );
+
+            // Store logical coordinate for selection later
+            // We rely on world position which updates after rotation
+            cubie.userData = { isCubie: true };
+
+            // Add slightly rounded edges (simulated by geometry or just texture map? BoxGeometry is sharp)
+            // To make it look better, we create a black inset border "bezel" geometry? 
+            // For simplicity in this file, we stick to standard BoxGeometry.
+
+            scene.add(cubie);
+            allCubies.push(cubie);
+          }
+        }
+      }
+    }
+
+    // --- Logic ---
+
+    // Expose to window for HTML buttons
+    window.queueMove = function (notation) {
+      moveQueue.push(notation);
+      processQueue();
+    };
+
+    window.scrambleCube = function () {
+      if (isAnimating && moveQueue.length > 0) return;
+      const keys = Object.keys(MOVES);
+      updateHistoryUI("--- Scramble ---", false, "log-scramble");
+      for (let i = 0; i < 20; i++) {
+        const randomMove = keys[Math.floor(Math.random() * keys.length)];
+        moveQueue.push(randomMove);
+      }
+      processQueue(50); // Faster speed for scrambling
+    };
+
+    window.solveCube = function () {
+      if (isAnimating && moveQueue.length > 0) return;
+      if (moveHistory.length === 0) return;
+
+      updateHistoryUI("--- Solving ---", false, "log-solve");
+
+      // Create a reverse sequence
+      // We need to copy the history because as we execute moves, they get added to history?
+      // No, we will pop from history to solve.
+
+      const tempHistory = [...moveHistory];
+      moveHistory = []; // Clear history so solve moves don't get added back to it recursively
+
+      // Reverse the array to go backwards
+      const reversed = tempHistory.reverse();
+
+      reversed.forEach(move => {
+        // Invert the notation
+        let inverted = "";
+        if (move.endsWith("'")) {
+          inverted = move[0];
+        } else {
+          inverted = move + "'";
+        }
+        moveQueue.push({ notation: inverted, isSolve: true });
+      });
+
+      processQueue(100);
+    };
+
+    window.resetCube = function () {
+      createRubiksCube();
+      moveQueue = [];
+      isAnimating = false;
+      // fix pivot
+      pivot.rotation.set(0, 0, 0);
+      scene.add(pivot);
+    }
+
+    function processQueue(speedOverride = null) {
+      if (isAnimating || moveQueue.length === 0) return;
+
+      const nextMove = moveQueue.shift();
+      let notation = typeof nextMove === 'string' ? nextMove : nextMove.notation;
+      let isSolve = typeof nextMove === 'object' ? nextMove.isSolve : false;
+
+      const moveData = MOVES[notation];
+      if (!moveData) return;
+
+      performRotation(moveData, notation, isSolve, speedOverride || ANIMATION_SPEED);
+    }
+
+    function performRotation(moveData, notation, isSolve, duration) {
+      isAnimating = true;
+
+      // 1. Find relevant cubies
+      // Because of floating point errors, we use a small epsilon
+      const EPSILON = 0.1;
+      const activeCubies = [];
+
+      allCubies.forEach(cubie => {
+        // Get world position
+        // Note: cubies are children of scene usually, unless mid-rotation.
+        // We ensure they are attached to scene before selecting.
+        let pos = cubie.position;
+
+        let matches = false;
+        if (moveData.axis === 'x') {
+          if (Math.abs(pos.x - moveData.layer * (CUBE_SIZE + SPACING)) < EPSILON) matches = true;
+        } else if (moveData.axis === 'y') {
+          if (Math.abs(pos.y - moveData.layer * (CUBE_SIZE + SPACING)) < EPSILON) matches = true;
+        } else if (moveData.axis === 'z') {
+          if (Math.abs(pos.z - moveData.layer * (CUBE_SIZE + SPACING)) < EPSILON) matches = true;
+        }
+
+        if (matches) {
+          activeCubies.push(cubie);
+        }
+      });
+
+      // 2. Attach to Pivot
+      pivot.rotation.set(0, 0, 0);
+      pivot.position.set(0, 0, 0);
+      scene.add(pivot);
+
+      activeCubies.forEach(cubie => {
+        pivot.attach(cubie); // THREE.Object3D.attach handles world transform preservation
+      });
+
+      // 3. Animate
+      const startRot = 0;
+      const targetRot = moveData.angle;
+      const startTime = Date.now();
+
+      function animateRotation() {
+        const now = Date.now();
+        let progress = (now - startTime) / duration;
+        if (progress > 1) progress = 1;
+
+        // Easing? Linear is fine for fast solves, Quad for manual
+        // const ease = progress * (2 - progress); 
+        const currentAngle = startRot + (targetRot - startRot) * progress;
+
+        if (moveData.axis === 'x') pivot.rotation.x = currentAngle;
+        if (moveData.axis === 'y') pivot.rotation.y = currentAngle;
+        if (moveData.axis === 'z') pivot.rotation.z = currentAngle;
+
+        if (progress < 1) {
+          requestAnimationFrame(animateRotation);
+        } else {
+          // 4. Cleanup
+          activeCubies.forEach(cubie => {
+            scene.attach(cubie); // Detach from pivot, attach back to scene
+
+            // Round positions and rotations to prevent drift
+            cubie.position.x = Math.round(cubie.position.x / (CUBE_SIZE + SPACING)) * (CUBE_SIZE + SPACING);
+            cubie.position.y = Math.round(cubie.position.y / (CUBE_SIZE + SPACING)) * (CUBE_SIZE + SPACING);
+            cubie.position.z = Math.round(cubie.position.z / (CUBE_SIZE + SPACING)) * (CUBE_SIZE + SPACING);
+
+            cubie.rotation.x = Math.round(cubie.rotation.x / (Math.PI / 2)) * (Math.PI / 2);
+            cubie.rotation.y = Math.round(cubie.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
+            cubie.rotation.z = Math.round(cubie.rotation.z / (Math.PI / 2)) * (Math.PI / 2);
+
+            cubie.updateMatrixWorld();
+          });
+
+          // Update History
+          if (!isSolve) {
+            moveHistory.push(notation);
+            updateHistoryUI(notation);
+          } else {
+            // If solving, we don't add to history (we are unwinding it)
+            // But we might want to show it in log
+            updateHistoryUI(notation, false, "log-solve");
+          }
+
+          isAnimating = false;
+          processQueue(duration); // Next move
+        }
+      }
+
+      animateRotation();
+    }
+
+    function updateHistoryUI(text, clear = false, className = "") {
+      const log = document.getElementById('history-log');
+      if (clear) {
+        log.innerHTML = '';
+      }
+      if (text) {
+        const entry = document.createElement('div');
+        entry.className = 'log-entry ' + className;
+        entry.textContent = text;
+        // Prepend to show newest at top? Or Append and scroll?
+        // CSS uses flex-direction: column-reverse, so appending puts it visually at "bottom" which is top of stack
+        log.appendChild(entry);
+        log.scrollTop = log.scrollHeight;
+      }
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+  </script>
+</body>
+
+</html>

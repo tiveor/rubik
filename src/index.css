@@ -1,0 +1,65 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply antialiased;
+  }
+}
+
+@layer components {
+  .control-btn {
+    @apply bg-zinc-800 text-white border border-zinc-600 rounded-lg py-2.5 px-0 
+           font-bold cursor-pointer transition-all duration-200 text-center 
+           font-mono text-lg hover:bg-zinc-700 hover:border-zinc-500 
+           hover:-translate-y-0.5 active:translate-y-0 select-none;
+  }
+
+  .action-btn {
+    @apply w-full py-3 px-4 rounded-lg font-bold text-base cursor-pointer 
+           transition-all duration-300 uppercase tracking-wider select-none
+           shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 
+           active:translate-y-0;
+  }
+
+  .panel {
+    @apply bg-black/85 backdrop-blur-md rounded-xl p-5 flex flex-col gap-4 
+           border border-white/10 shadow-2xl;
+  }
+
+  .log-entry {
+    @apply py-0.5 border-b border-white/5 last:border-b-0;
+  }
+}
+
+@layer utilities {
+  .glass-morphism {
+    @apply bg-white/5 backdrop-blur-lg border border-white/10;
+  }
+
+  .animate-pulse-slow {
+    animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
