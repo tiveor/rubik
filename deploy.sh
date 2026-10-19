@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec "$HOME/dev/tiveor.github.io/scripts/publish.sh" "$(dirname "$0")" rubik
+exec "$HOME/dev/tiveor/tiveor.github.io/scripts/publish.sh" "$(dirname "$0")" rubik
