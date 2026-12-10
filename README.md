@@ -2,12 +2,14 @@
 
 A fully interactive 3D Rubik's Cube built with React, Three.js, Vite, and Tailwind CSS.
 
+**Live demo:** https://alvarotech.dev/rubik/
+
 ## Features
 
 - **3D Visualization**: Realistic Rubik's Cube rendering with proper colors and rotation animations
 - **Manual Controls**: Individual face rotation controls (U, D, F, B, R, L and their inverses)
 - **Scramble**: Randomly mix the cube with 20 moves
-- **Auto-Solve**: Automatically solve the cube by reversing all moves
+- **Undo all**: Return to the solved state by replaying the move history in reverse (not a general solver yet)
 - **History Tracking**: Visual log of all moves performed
 - **Keyboard Support**: Use keyboard shortcuts for quick moves (U, D, F, B, R, L + Shift for prime moves)
 - **Responsive Design**: Optimized for both desktop and mobile devices
@@ -24,7 +26,7 @@ A fully interactive 3D Rubik's Cube built with React, Three.js, Vite, and Tailwi
 ## Project Structure
 
 ```
-rubiks-cube-3d/
+rubik/
 ├── src/
 │   ├── components/
 │   │   ├── RubiksCube3D.jsx    # Main 3D scene component
@@ -40,6 +42,9 @@ rubiks-cube-3d/
 │   ├── App.jsx                 # Root component
 │   ├── main.jsx                # Entry point
 │   └── index.css               # Global styles & Tailwind
+├── v1/, V2/                    # Early single-file HTML prototypes (not part of the build)
+├── docs/                       # Original spec
+├── deploy.sh                   # Publishes the build to alvarotech.dev/rubik
 ├── index.html
 ├── package.json
 ├── vite.config.js
@@ -51,22 +56,22 @@ rubiks-cube-3d/
 
 1. Install dependencies:
 ```bash
-npm install
+pnpm install
 ```
 
 2. Start development server:
 ```bash
-npm run dev
+pnpm dev
 ```
 
 3. Build for production:
 ```bash
-npm run build
+pnpm build
 ```
 
 4. Preview production build:
 ```bash
-npm run preview
+pnpm preview
 ```
 
 ## Usage
@@ -89,7 +94,7 @@ Press the face letters (U, D, F, B, R, L) directly. Hold Shift for prime moves.
 ### Actions
 
 - **Mix Up**: Scramble the cube with 20 random moves
-- **Solve**: Automatically solve by reversing all moves
+- **Solve**: Undo every move made so far, in reverse order
 - **Reset**: Return to solved state immediately
 
 ### Camera Controls
@@ -143,9 +148,13 @@ export const SPACING = 0.05;
 - Safari (latest)
 - Mobile browsers (iOS Safari, Chrome Mobile)
 
+## Contributing
+
+Issues and pull requests are welcome.
+
 ## License
 
-MIT
+[MIT](LICENSE) © Alvaro Orellana
 
 ## Credits
 
