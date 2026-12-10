@@ -67,11 +67,14 @@ export function getSlots(n) {
 export function movePermutation(n, move) {
   const cacheKey = `${n}:${move}`;
   if (permCache.has(cacheKey)) return permCache.get(cacheKey);
-  const { axis, side, quarters } = parseMove(move);
+  const { axis, side, quarters, depths } = parseMove(move);
+  if (depths && Math.max(...depths) > n) throw new Error(`Move ${move} does not fit a ${n}×${n} cube`);
   const { slots, index } = getSlots(n);
   const outer = n - 1;
+  // Layer depth of a coordinate seen from the turning face: 1 = outer layer.
+  const depthOf = (c) => (outer - side * c) / 2 + 1;
   const perm = slots.map((s, i) => {
-    if (side !== 0 && s.pos[axis] !== side * outer) return i;
+    if (side !== 0 && !depths.includes(depthOf(s.pos[axis]))) return i;
     const pos = rotateVector(s.pos, axis, quarters);
     const normal = rotateVector(s.normal, axis, quarters);
     return index.get(keyOf(pos, normal));

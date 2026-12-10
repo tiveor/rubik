@@ -50,3 +50,38 @@ describe('cube model', () => {
     expect(isSolved(applyMoves(createCube(3), ['x', 'y2', "z'"]))).toBe(true);
   });
 });
+
+describe('big-cube moves', () => {
+  it('Rw equals R plus 2R, and 3Rw on a 4×4 turns three layers', () => {
+    const a = applyMoves(createCube(4), ['Rw']);
+    const b = applyMoves(createCube(4), ['R', '2R']);
+    expect(sameCube(a, b)).toBe(true);
+    const c = applyMoves(createCube(4), ['3Rw']);
+    const d = applyMoves(createCube(4), ['R', '2R', '3R']);
+    expect(sameCube(c, d)).toBe(true);
+  });
+
+  it('all layers of a face equal the matching rotation', () => {
+    for (const n of [2, 3, 4, 5]) {
+      const layers = Array.from({ length: n }, (_, i) => (i === 0 ? 'R' : `${i + 1}R`));
+      expect(sameCube(applyMoves(createCube(n), layers), applyMoves(createCube(n), ['x']))).toBe(true);
+    }
+  });
+
+  it('2R on a 3×3 is the middle slice and leaves faces R and L alone', () => {
+    const cube = applyMoves(createCube(3), ['2R']);
+    expect(colorAt(cube, [2, 2, 0], [0, 1, 0])).toBe('W');
+    expect(colorAt(cube, [0, 2, 0], [0, 1, 0])).toBe('G');
+  });
+
+  it('rejects layers the cube does not have', () => {
+    expect(() => applyMoves(createCube(3), ['4R'])).toThrow();
+  });
+
+  it('inner turns four times are the identity on a 5×5', () => {
+    for (const m of ['2R', '3U', 'Fw', '3Lw']) {
+      expect(isSolved(applyMoves(createCube(5), [m, m, m, m]))).toBe(true);
+      expect(isSolved(applyMoves(createCube(5), [m]))).toBe(false);
+    }
+  });
+});
