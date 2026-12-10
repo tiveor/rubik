@@ -86,16 +86,18 @@ export function RubiksCube3D() {
     controls.maxDistance = 15;
     controlsRef.current = controls;
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    // Lighting. Since three r155 lights use physical units (a Lambert surface
+    // reflects intensity / PI), so these values keep every visible face at
+    // roughly 80-95% of its real color, with a little shading between faces.
+    const ambientLight = new THREE.AmbientLight(0xffffff, 2.2);
     scene.add(ambientLight);
-    
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
-    dirLight.position.set(10, 20, 10);
-    scene.add(dirLight);
-    
-    const backLight = new THREE.DirectionalLight(0xffffff, 0.5);
-    backLight.position.set(-10, -10, -10);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    keyLight.position.set(5, 8, 7);
+    scene.add(keyLight);
+
+    const backLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    backLight.position.set(-6, -8, -7);
     scene.add(backLight);
 
     // Add pivot to scene

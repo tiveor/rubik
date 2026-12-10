@@ -18,33 +18,33 @@ export function createRubiksCube(scene) {
         const materials = [
           new THREE.MeshStandardMaterial({ 
             color: x === 1 ? COLORS.R : COLORS.base, 
-            roughness: 0.2,
-            metalness: 0.1
+            roughness: 0.45,
+            metalness: 0
           }),
           new THREE.MeshStandardMaterial({ 
             color: x === -1 ? COLORS.L : COLORS.base, 
-            roughness: 0.2,
-            metalness: 0.1
+            roughness: 0.45,
+            metalness: 0
           }),
           new THREE.MeshStandardMaterial({ 
             color: y === 1 ? COLORS.U : COLORS.base, 
-            roughness: 0.2,
-            metalness: 0.1
+            roughness: 0.45,
+            metalness: 0
           }),
           new THREE.MeshStandardMaterial({ 
             color: y === -1 ? COLORS.D : COLORS.base, 
-            roughness: 0.2,
-            metalness: 0.1
+            roughness: 0.45,
+            metalness: 0
           }),
           new THREE.MeshStandardMaterial({ 
             color: z === 1 ? COLORS.F : COLORS.base, 
-            roughness: 0.2,
-            metalness: 0.1
+            roughness: 0.45,
+            metalness: 0
           }),
           new THREE.MeshStandardMaterial({ 
             color: z === -1 ? COLORS.B : COLORS.base, 
-            roughness: 0.2,
-            metalness: 0.1
+            roughness: 0.45,
+            metalness: 0
           }),
         ];
 
