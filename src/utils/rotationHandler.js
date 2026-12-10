@@ -10,6 +10,8 @@ import { CUBE_SIZE, SPACING, EPSILON } from './constants';
 export function findActiveCubies(allCubies, moveData) {
   const activeCubies = [];
 
+  if (moveData.layer === 0) return [...allCubies];
+
   allCubies.forEach(cubie => {
     const pos = cubie.position;
     let matches = false;
@@ -103,14 +105,21 @@ export function animateRotation({
 }
 
 /**
- * Generate inverse move notation
- * @param {string} move - Original move notation
- * @returns {string} Inverted move notation
+ * Dims every cubie except the ones at the given positions.
+ * @param {THREE.Mesh[]} cubies - All cube pieces
+ * @param {number[][] | null} positions - Model positions (doubled coordinates); null clears
  */
-export function invertMove(move) {
-  if (move.endsWith("'")) {
-    return move[0];
-  } else {
-    return move + "'";
-  }
+export function setHighlight(cubies, positions) {
+  const keys = positions ? new Set(positions.map((p) => p.map((c) => c / 2).join(','))) : null;
+  cubies.forEach((cubie) => {
+    const k = ['x', 'y', 'z']
+      .map((a) => Math.round(cubie.position[a] / (CUBE_SIZE + SPACING)))
+      .join(',');
+    const dim = keys !== null && !keys.has(k);
+    cubie.material.forEach((mat) => {
+      if (!mat.userData.baseColor) mat.userData.baseColor = mat.color.clone();
+      mat.color.copy(mat.userData.baseColor);
+      if (dim) mat.color.multiplyScalar(0.22);
+    });
+  });
 }

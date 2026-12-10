@@ -1,120 +1,94 @@
 import { useState, useCallback, useRef } from 'react';
-import { MOVES, MOVE_NOTATIONS, ANIMATION_SPEED } from '../utils/constants';
-import { findActiveCubies, animateRotation, invertMove } from '../utils/rotationHandler';
+import { ANIMATION_SPEED, moveData } from '../utils/constants';
+import { findActiveCubies, animateRotation } from '../utils/rotationHandler';
+import { applyMove, createCube } from '../core/cube';
+import { randomScramble } from '../core/scramble';
+
+const SCRAMBLE_SPEED = 60;
 
 /**
- * Custom hook to manage Rubik's Cube state and operations
+ * Keeps the logical cube model and animates every move on the 3D cubies.
+ * Moves run one after another; each one updates the model once its
+ * animation ends, so the model always matches what is on screen.
  */
 export function useRubiksCube(sceneRef, pivotRef, cubiesRef) {
+  const [model, setModel] = useState(() => createCube(3));
   const [isAnimating, setIsAnimating] = useState(false);
   const [history, setHistory] = useState([]);
-  const moveQueueRef = useRef([]);
+  const [touched, setTouched] = useState(false);
 
-  /**
-   * Process the next move in the queue
-   */
-  const processQueue = useCallback(async (speedOverride = null) => {
-    if (isAnimating || moveQueueRef.current.length === 0) return;
+  const modelRef = useRef(model);
+  const chainRef = useRef(Promise.resolve());
+  const pendingRef = useRef(0);
+  const generationRef = useRef(0);
 
+  /** Queues one move; resolves when it has been animated and applied. */
+  const run = useCallback((notation, { duration = ANIMATION_SPEED, record = true } = {}) => {
+    const generation = generationRef.current;
+    pendingRef.current += 1;
     setIsAnimating(true);
-    const nextMove = moveQueueRef.current.shift();
-    
-    const notation = typeof nextMove === 'string' ? nextMove : nextMove.notation;
-    const isSolve = typeof nextMove === 'object' ? nextMove.isSolve : false;
-    const moveData = MOVES[notation];
 
-    if (!moveData) {
-      setIsAnimating(false);
-      return;
-    }
+    const step = async () => {
+      if (generation !== generationRef.current) return;
+      const data = moveData(notation);
+      await animateRotation({
+        pivot: pivotRef.current,
+        scene: sceneRef.current,
+        activeCubies: findActiveCubies(cubiesRef.current, data),
+        moveData: data,
+        duration,
+      });
+      if (generation !== generationRef.current) return;
+      modelRef.current = applyMove(modelRef.current, notation);
+      setModel(modelRef.current);
+      setTouched(true);
+      if (record) setHistory((prev) => [...prev, notation]);
+    };
 
-    const activeCubies = findActiveCubies(cubiesRef.current, moveData);
-
-    await animateRotation({
-      pivot: pivotRef.current,
-      scene: sceneRef.current,
-      activeCubies,
-      moveData,
-      duration: speedOverride || ANIMATION_SPEED
+    const done = chainRef.current.then(step).finally(() => {
+      if (generation !== generationRef.current) return;
+      pendingRef.current -= 1;
+      if (pendingRef.current === 0) setIsAnimating(false);
     });
+    chainRef.current = done.catch(() => {});
+    return done;
+  }, [sceneRef, pivotRef, cubiesRef]);
 
-    // Update history
-    if (!isSolve) {
-      setHistory(prev => [...prev, notation]);
-    }
+  const queueMove = useCallback((notation) => run(notation), [run]);
 
-    setIsAnimating(false);
-    
-    // Process next move if queue has items
-    if (moveQueueRef.current.length > 0) {
-      processQueue(speedOverride);
-    }
-  }, [isAnimating, sceneRef, pivotRef, cubiesRef]);
+  const addMarker = useCallback((type) => {
+    setHistory((prev) => [...prev, { type }]);
+  }, []);
 
-  /**
-   * Queue a single move
-   */
-  const queueMove = useCallback((notation) => {
-    moveQueueRef.current.push(notation);
-    processQueue();
-  }, [processQueue]);
-
-  /**
-   * Scramble the cube with random moves
-   */
   const scramble = useCallback(() => {
-    if (isAnimating && moveQueueRef.current.length > 0) return;
+    if (pendingRef.current > 0) return Promise.resolve();
+    addMarker('scramble');
+    const moves = randomScramble(20);
+    return Promise.all(moves.map((m) => run(m, { duration: SCRAMBLE_SPEED })));
+  }, [run, addMarker]);
 
-    setHistory(prev => [...prev, { type: 'scramble', text: '--- Scramble ---' }]);
-    
-    for (let i = 0; i < 20; i++) {
-      const randomMove = MOVE_NOTATIONS[Math.floor(Math.random() * MOVE_NOTATIONS.length)];
-      moveQueueRef.current.push(randomMove);
-    }
-    
-    processQueue(50); // Faster speed for scrambling
-  }, [isAnimating, processQueue]);
-
-  /**
-   * Solve the cube by reversing all moves
-   */
-  const solve = useCallback(() => {
-    if (isAnimating && moveQueueRef.current.length > 0) return;
-    
-    const actualMoves = history.filter(h => typeof h === 'string');
-    if (actualMoves.length === 0) return;
-
-    setHistory(prev => [...prev, { type: 'solve', text: '--- Solving ---' }]);
-
-    const reversed = [...actualMoves].reverse();
-    
-    reversed.forEach(move => {
-      const inverted = invertMove(move);
-      moveQueueRef.current.push({ notation: inverted, isSolve: true });
-    });
-
-    // Clear history after queueing solve moves
-    setHistory([]);
-    
-    processQueue(100);
-  }, [isAnimating, history, processQueue]);
-
-  /**
-   * Reset the cube to solved state
-   */
+  /** Drops queued moves and returns the model to solved. The caller rebuilds the cubies. */
   const reset = useCallback(() => {
-    moveQueueRef.current = [];
+    generationRef.current += 1;
+    pendingRef.current = 0;
+    chainRef.current = Promise.resolve();
+    modelRef.current = createCube(3);
+    setModel(modelRef.current);
     setHistory([]);
+    setTouched(false);
     setIsAnimating(false);
-    return true; // Signal to parent to recreate cube
+    return true;
   }, []);
 
   return {
+    model,
     isAnimating,
     history,
+    touched,
+    run,
     queueMove,
     scramble,
-    solve,
-    reset
+    reset,
+    addMarker,
   };
 }

@@ -1,34 +1,24 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 
-export function ActionPanel({ onScramble, onSolve, onReset, isAnimating }) {
+export function ActionPanel({ onScramble, onReset, isAnimating, compact = false }) {
+  const { t } = useI18n();
+  const size = compact ? 'py-2 text-sm' : '';
   return (
-    <div className="panel w-56 items-center">
-      <h2 className="m-0 mb-2 text-xl text-center text-orange-400 uppercase tracking-[0.2em] font-display font-bold">
-        Actions
-      </h2>
-      
+    <div className="grid grid-cols-2 gap-2">
       <button
         onClick={onScramble}
         disabled={isAnimating}
-        className="action-btn bg-orange-600 hover:bg-orange-500 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`action-btn ${size} bg-orange-600 hover:bg-orange-500 text-white disabled:opacity-50 disabled:cursor-not-allowed`}
       >
-        Mix Up
+        {t('actions.scramble')}
       </button>
-      
-      <button
-        onClick={onSolve}
-        disabled={isAnimating}
-        className="action-btn bg-green-600 hover:bg-green-500 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        Solve
-      </button>
-      
       <button
         onClick={onReset}
         disabled={isAnimating}
-        className="action-btn bg-red-600 hover:bg-red-500 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+        className={`action-btn ${size} bg-red-600 hover:bg-red-500 text-white disabled:opacity-50 disabled:cursor-not-allowed`}
       >
-        Reset
+        {t('actions.reset')}
       </button>
     </div>
   );

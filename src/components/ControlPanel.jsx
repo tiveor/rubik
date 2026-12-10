@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 
 const FACE_MOVES = [
   ['U', 'F', 'R'],
@@ -10,7 +11,8 @@ const PRIME_MOVES = [
   ["D'", "B'", "L'"],
 ];
 
-export function ControlPanel({ onMove, isAnimating }) {
+export function ControlPanel({ onMove, isAnimating, bare = false }) {
+  const { t } = useI18n();
   const handleMove = (move) => {
     if (!isAnimating) {
       onMove(move);
@@ -18,11 +20,13 @@ export function ControlPanel({ onMove, isAnimating }) {
   };
 
   return (
-    <div className="panel max-h-[90vh] w-64 lg:w-72">
-      <h2 className="m-0 mb-2 text-xl text-center text-orange-400 uppercase tracking-[0.2em] font-display font-bold">
-        Controls
-      </h2>
-      
+    <div className={bare ? 'flex flex-col gap-3' : 'panel max-h-[90vh] w-64 lg:w-72'}>
+      {!bare && (
+        <h2 className="m-0 mb-2 text-xl text-center text-orange-400 uppercase tracking-[0.2em] font-display font-bold">
+          {t('controls.title')}
+        </h2>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         {FACE_MOVES.map((row, rowIndex) => (
           <React.Fragment key={`face-${rowIndex}`}>
@@ -56,7 +60,7 @@ export function ControlPanel({ onMove, isAnimating }) {
       </div>
 
       <div className="text-xs text-zinc-400 text-center mt-2 leading-relaxed">
-        Drag to rotate view. Use buttons to rotate faces.
+        {t('controls.help')}
       </div>
     </div>
   );

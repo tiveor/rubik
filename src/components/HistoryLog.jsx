@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
+import { useI18n } from '../i18n';
 
 export function HistoryLog({ history }) {
+  const { t } = useI18n();
   const logRef = useRef(null);
 
   useEffect(() => {
@@ -15,7 +17,7 @@ export function HistoryLog({ history }) {
       className="flex-1 bg-black/30 rounded-md p-2.5 overflow-y-auto font-mono text-sm flex flex-col border border-zinc-800 max-h-64"
     >
       {history.length === 0 ? (
-        <div className="log-entry text-zinc-600">Ready...</div>
+        <div className="log-entry text-zinc-600">{t('history.empty')}</div>
       ) : (
         history.map((entry, index) => {
           if (typeof entry === 'string') {
@@ -27,13 +29,13 @@ export function HistoryLog({ history }) {
           } else if (entry.type === 'scramble') {
             return (
               <div key={index} className="log-entry text-orange-400">
-                {entry.text}
+                {t(`history.${entry.type}`)}
               </div>
             );
           } else if (entry.type === 'solve') {
             return (
               <div key={index} className="log-entry text-green-400">
-                {entry.text}
+                {t(`history.${entry.type}`)}
               </div>
             );
           }

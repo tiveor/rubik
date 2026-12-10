@@ -2,10 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createRubiksCube, clearCubies } from '../utils/cubeCreator';
+import { setHighlight } from '../utils/rotationHandler';
 import { useRubiksCube } from '../hooks/useRubiksCube';
+import { useSolutionPlayer } from '../hooks/useSolutionPlayer';
+import { isSolved } from '../core/cube';
+import { stageOf } from '../core/solver';
+import { STEPS } from '../tutorial/steps';
+import { useI18n } from '../i18n';
 import { ControlPanel } from './ControlPanel';
 import { ActionPanel } from './ActionPanel';
 import { HistoryLog } from './HistoryLog';
+import { SolvePanel } from './SolvePanel';
+import { TutorialPanel } from './TutorialPanel';
+import { LanguageSwitch } from './LanguageSwitch';
+
+const KEY_FACES = { u: 'U', d: 'D', f: 'F', b: 'B', r: 'R', l: 'L' };
 
 export function RubiksCube3D() {
   const containerRef = useRef(null);
@@ -18,15 +29,26 @@ export function RubiksCube3D() {
   const animationFrameRef = useRef(null);
 
   const [needsReset, setNeedsReset] = useState(false);
+  const [cubeVersion, setCubeVersion] = useState(0);
+  const [tab, setTab] = useState('solve');
+  const [mobileTab, setMobileTab] = useState('controls');
+  const [sheetOpen, setSheetOpen] = useState(true);
+  const { t } = useI18n();
 
   const {
+    model,
     isAnimating,
     history,
+    touched,
+    run,
     queueMove,
     scramble,
-    solve,
-    reset
+    reset,
+    addMarker,
   } = useRubiksCube(sceneRef, pivotRef, cubiesRef);
+
+  const player = useSolutionPlayer({ model, run, addMarker });
+  const playerActive = Boolean(player.plan?.flat);
 
   // Initialize Three.js scene
   useEffect(() => {
@@ -93,11 +115,20 @@ export function RubiksCube3D() {
     // Handle window resize
     function handleResize() {
       if (!containerRef.current) return;
-      
-      camera.aspect = containerRef.current.clientWidth / containerRef.current.clientHeight;
+      const w = containerRef.current.clientWidth;
+      const h = containerRef.current.clientHeight;
+      camera.aspect = w / h;
+      // On narrow screens back the camera off and lift the cube above the bottom sheet.
+      const portrait = w < 1024;
+      const distance = camera.aspect < 1 ? Math.min(1.55, 0.85 / camera.aspect) : 1;
+      camera.position.setLength(Math.hypot(5, 5, 7) * distance);
+      controls.maxDistance = 15 * distance;
+      if (portrait) camera.setViewOffset(w, h, 0, h * 0.14, w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
-      renderer.setSize(containerRef.current.clientWidth, containerRef.current.clientHeight);
+      renderer.setSize(w, h);
     }
+    handleResize();
     window.addEventListener('resize', handleResize);
 
     // Cleanup
@@ -128,49 +159,152 @@ export function RubiksCube3D() {
       pivotRef.current.rotation.set(0, 0, 0);
       
       setNeedsReset(false);
+      setCubeVersion((v) => v + 1);
     }
   }, [needsReset]);
 
   const handleReset = () => {
+    player.close();
     const shouldReset = reset();
     if (shouldReset) {
       setNeedsReset(true);
     }
   };
 
+  // Moves made outside the solution player make its plan stale.
+  const manualMove = (move) => {
+    if (isAnimating) return;
+    player.close();
+    queueMove(move);
+  };
+
+  const handleScramble = () => {
+    player.close();
+    scramble();
+  };
+
+  const learning = (tab === 'learn' || mobileTab === 'learn') && !playerActive;
+
+  // Highlight the pieces the current tutorial stage works on.
+  useEffect(() => {
+    if (isAnimating) return;
+    const stage = stageOf(model);
+    const highlight = learning && stage !== 'solved' ? STEPS[stage]?.highlight : null;
+    setHighlight(cubiesRef.current, highlight ? highlight(model) : null);
+  }, [model, learning, isAnimating, cubeVersion]);
+
+  // Keyboard: face letters, Shift for counter-clockwise.
+  useEffect(() => {
+    function onKey(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+      const face = KEY_FACES[e.key.toLowerCase()];
+      if (!face) return;
+      e.preventDefault();
+      manualMove(e.shiftKey ? `${face}'` : face);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const showSolved = touched && !isAnimating && isSolved(model);
+
+  const tabButton = (id, current, set) => (
+    <button
+      key={id}
+      onClick={() => set(id)}
+      aria-pressed={current === id}
+      className={`flex-1 py-1.5 text-sm font-bold uppercase tracking-wider rounded-md ${
+        current === id ? 'bg-orange-600 text-white' : 'text-zinc-300 hover:bg-zinc-800'
+      }`}
+    >
+      {t(`tabs.${id}`)}
+    </button>
+  );
+
+  const tabBody = (id) => {
+    if (id === 'controls') return <ControlPanel onMove={manualMove} isAnimating={isAnimating} bare />;
+    if (id === 'solve') return <SolvePanel player={player} isAnimating={isAnimating} />;
+    return (
+      <TutorialPanel
+        model={model}
+        isAnimating={isAnimating}
+        run={(m) => { player.close(); return run(m); }}
+      />
+    );
+  };
+
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-cube-bg">
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-cube-bg">
       {/* 3D Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* UI Overlay */}
-      <div className="absolute inset-0 flex justify-between p-5 pointer-events-none">
-        {/* Left Panel - Controls */}
-        <div className="pointer-events-auto hidden lg:flex flex-col">
-          <ControlPanel onMove={queueMove} isAnimating={isAnimating} />
+      {showSolved && (
+        <div className="absolute top-5 left-1/2 -translate-x-1/2 pointer-events-none">
+          <div className="px-6 py-2 rounded-full bg-green-600/90 text-white font-display font-bold text-xl tracking-widest shadow-2xl">
+            {t('solved.banner')}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop */}
+      <div className="absolute inset-0 hidden lg:flex justify-between p-5 pointer-events-none">
+        <div className="pointer-events-auto flex flex-col">
+          <ControlPanel onMove={manualMove} isAnimating={isAnimating} />
           <div className="panel mt-4 flex-1 max-h-[40vh]">
             <h2 className="m-0 mb-2 text-xl text-center text-orange-400 uppercase tracking-[0.2em] font-display font-bold">
-              History
+              {t('history.title')}
             </h2>
             <HistoryLog history={history} />
           </div>
         </div>
 
-        {/* Right Panel - Actions */}
-        <div className="pointer-events-auto">
-          <ActionPanel
-            onScramble={scramble}
-            onSolve={solve}
-            onReset={handleReset}
-            isAnimating={isAnimating}
-          />
+        <div className="pointer-events-auto w-80 flex flex-col gap-4 max-h-full">
+          <div className="panel">
+            <div className="flex items-center justify-between">
+              <h1 className="m-0 text-lg text-orange-400 uppercase tracking-[0.15em] font-display font-bold">
+                {t('app.title')}
+              </h1>
+              <LanguageSwitch />
+            </div>
+            <ActionPanel onScramble={handleScramble} onReset={handleReset} isAnimating={isAnimating} />
+          </div>
+          <div className="panel overflow-y-auto">
+            <div className="flex gap-1 bg-black/40 rounded-lg p-1">
+              {['solve', 'learn'].map((id) => tabButton(id, tab, setTab))}
+            </div>
+            {tabBody(tab)}
+          </div>
         </div>
       </div>
 
-      {/* Mobile Controls - Bottom */}
+      {/* Mobile: bottom sheet */}
+      <div className="absolute top-3 right-3 lg:hidden pointer-events-auto">
+        <LanguageSwitch />
+      </div>
       <div className="absolute bottom-0 left-0 right-0 lg:hidden pointer-events-auto">
-        <div className="panel rounded-t-xl rounded-b-none max-h-[35vh] overflow-y-auto">
-          <ControlPanel onMove={queueMove} isAnimating={isAnimating} />
+        <div className="panel rounded-t-xl rounded-b-none p-3 gap-3 max-h-[55dvh]">
+          <div className="flex items-center gap-2">
+            <div className="flex-1">
+              <ActionPanel onScramble={handleScramble} onReset={handleReset} isAnimating={isAnimating} compact />
+            </div>
+            <button
+              onClick={() => setSheetOpen((o) => !o)}
+              aria-expanded={sheetOpen}
+              aria-label={sheetOpen ? 'Collapse' : 'Expand'}
+              className="control-btn w-10 text-base"
+            >
+              {sheetOpen ? '▾' : '▴'}
+            </button>
+          </div>
+          {sheetOpen && (
+            <>
+              <div className="flex gap-1 bg-black/40 rounded-lg p-1">
+                {['controls', 'solve', 'learn'].map((id) => tabButton(id, mobileTab, setMobileTab))}
+              </div>
+              <div className="overflow-y-auto">{tabBody(mobileTab)}</div>
+            </>
+          )}
         </div>
       </div>
     </div>

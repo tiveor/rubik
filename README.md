@@ -9,7 +9,9 @@ A fully interactive 3D Rubik's Cube built with React, Three.js, Vite, and Tailwi
 - **3D Visualization**: Realistic Rubik's Cube rendering with proper colors and rotation animations
 - **Manual Controls**: Individual face rotation controls (U, D, F, B, R, L and their inverses)
 - **Scramble**: Randomly mix the cube with 20 moves
-- **Undo all**: Return to the solved state by replaying the move history in reverse (not a general solver yet)
+- **Solver**: Solves any position with the beginner layer-by-layer method and plays the solution stage by stage (play, pause, step back and forward, speed)
+- **Learn mode**: A guided tutorial of the beginner method: the goal of each stage, the algorithm it uses, highlighted pieces, a hint for the next move and "do it for me"
+- **Spanish and English**: Language switch, defaults to the browser language
 - **History Tracking**: Visual log of all moves performed
 - **Keyboard Support**: Use keyboard shortcuts for quick moves (U, D, F, B, R, L + Shift for prime moves)
 - **Responsive Design**: Optimized for both desktop and mobile devices
@@ -28,13 +30,23 @@ A fully interactive 3D Rubik's Cube built with React, Three.js, Vite, and Tailwi
 ```
 rubik/
 ├── src/
+│   ├── core/                   # Plain JS, no React or Three.js (unit tested)
+│   │   ├── cube.js             # N×N sticker model: moves, rotations, isSolved
+│   │   ├── notation.js         # Parse, invert and simplify moves
+│   │   ├── scramble.js         # Random scrambles
+│   │   └── solver/             # Beginner-method solver, one stage at a time
+│   ├── tutorial/steps.js       # Algorithms and highlighted pieces per stage
+│   ├── i18n/                   # Spanish and English texts
 │   ├── components/
-│   │   ├── RubiksCube3D.jsx    # Main 3D scene component
+│   │   ├── RubiksCube3D.jsx    # Main 3D scene and layout
 │   │   ├── ControlPanel.jsx    # Face rotation controls
-│   │   ├── ActionPanel.jsx     # Scramble/Solve/Reset buttons
+│   │   ├── ActionPanel.jsx     # Scramble/Reset buttons
+│   │   ├── SolvePanel.jsx      # Solution player
+│   │   ├── TutorialPanel.jsx   # Learn mode
 │   │   └── HistoryLog.jsx      # Move history display
 │   ├── hooks/
-│   │   └── useRubiksCube.js    # Custom hook for cube logic
+│   │   ├── useRubiksCube.js    # Model + animated move queue
+│   │   └── useSolutionPlayer.js # Plays a solver solution
 │   ├── utils/
 │   │   ├── constants.js        # Cube configuration & moves
 │   │   ├── cubeCreator.js      # Cube geometry creation
@@ -74,6 +86,11 @@ pnpm build
 pnpm preview
 ```
 
+5. Run the tests (model and solver):
+```bash
+pnpm test
+```
+
 ## Usage
 
 ### Manual Controls
@@ -94,7 +111,7 @@ Press the face letters (U, D, F, B, R, L) directly. Hold Shift for prime moves.
 ### Actions
 
 - **Mix Up**: Scramble the cube with 20 random moves
-- **Solve**: Undo every move made so far, in reverse order
+- **Solve**: Compute a solution from the current position and play it
 - **Reset**: Return to solved state immediately
 
 ### Camera Controls
