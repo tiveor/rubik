@@ -44,14 +44,14 @@ export function translate(alg, k) {
 const front = (k) => SIDE_NORMALS[k % 4];
 const right = (k) => SIDE_NORMALS[(k + 1) % 4];
 
-function run(cube, moves, out) {
+export function run(cube, moves, out) {
   for (const m of moves) {
     turn(cube, m);
     out.push(m);
   }
 }
 
-const U_TURNS = [[], ['U'], ['U2'], ["U'"]];
+export const U_TURNS = [[], ['U'], ['U2'], ["U'"]];
 const D_TURNS = [[], ['D'], ['D2'], ["D'"]];
 
 // --- predicates ---------------------------------------------------------------
@@ -90,7 +90,7 @@ export const cornersPositioned = (cube) =>
 
 // --- stage solvers ------------------------------------------------------------
 
-function rotationToTop(normal) {
+export function rotationToTop(normal) {
   const key = normal.join(',');
   return {
     '0,1,0': [],
@@ -234,7 +234,7 @@ function secondLayer(cube) {
 }
 
 // Last layer: short breadth-first search over "setup + algorithm" blocks.
-function blockSearch(cube, blocks, goal, maxDepth, tails = [[]]) {
+export function blockSearch(cube, blocks, goal, maxDepth, tails = [[]]) {
   const tryPath = (path) => {
     for (const tail of tails) {
       const probe = { n: cube.n, colors: [...cube.colors] };
