@@ -12,6 +12,8 @@ A fully interactive 3D Rubik's Cube built with React, Three.js, Vite, and Tailwi
 - **Solver**: Solves any position with the beginner layer-by-layer method and plays the solution stage by stage (play, pause, step back and forward, speed)
 - **Learn mode**: A guided tutorial of the beginner method: the goal of each stage, the algorithm it uses, highlighted pieces, a hint for the next move and "do it for me"
 - **Spanish and English**: Language switch, defaults to the browser language
+- **2×2 to 5×5**: Switch cube size; inner and wide layer turns (`2R`, `Rw`, `3Rw`) for big cubes
+- **Scan your cube**: Show the six faces of your real cube to the camera (or paint them by hand), fix any misread sticker, and keep solving it in the app. Video stays on your device
 - **History Tracking**: Visual log of all moves performed
 - **Keyboard Support**: Use keyboard shortcuts for quick moves (U, D, F, B, R, L + Shift for prime moves)
 - **Responsive Design**: Optimized for both desktop and mobile devices
@@ -35,6 +37,7 @@ rubik/
 │   │   ├── notation.js         # Parse, invert and simplify moves
 │   │   ├── scramble.js         # Random scrambles
 │   │   └── solver/             # Beginner-method solver, one stage at a time
+│   ├── scan/                   # Camera scan: face geometry, colors, validation
 │   ├── tutorial/steps.js       # Algorithms and highlighted pieces per stage
 │   ├── i18n/                   # Spanish and English texts
 │   ├── components/
