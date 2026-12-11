@@ -16,6 +16,7 @@ import { SolvePanel } from './SolvePanel';
 import { TutorialPanel } from './TutorialPanel';
 import { LanguageSwitch } from './LanguageSwitch';
 import { SizeSelector } from './SizeSelector';
+import { ScanModal } from './ScanModal';
 
 const KEY_FACES = { u: 'U', d: 'D', f: 'F', b: 'B', r: 'R', l: 'L' };
 
@@ -34,6 +35,7 @@ export function RubiksCube3D() {
   const [tab, setTab] = useState('solve');
   const [mobileTab, setMobileTab] = useState('controls');
   const [sheetOpen, setSheetOpen] = useState(true);
+  const [scanOpen, setScanOpen] = useState(false);
   const { t } = useI18n();
 
   const {
@@ -168,6 +170,14 @@ export function RubiksCube3D() {
   };
 
   const handleReset = () => showModel(createCube(model.n));
+  const handleScanned = (cube) => {
+    setScanOpen(false);
+    showModel(cube, { marker: 'scan', touched: true });
+    setTab('learn');
+    setMobileTab('learn');
+    setSheetOpen(true);
+  };
+
   const handleSize = (n) => {
     if (n !== model.n) showModel(createCube(n));
   };
@@ -245,6 +255,10 @@ export function RubiksCube3D() {
       {/* 3D Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
+      {scanOpen && (
+        <ScanModal n={model.n} current={model} onUse={handleScanned} onClose={() => setScanOpen(false)} />
+      )}
+
       {showSolved && (
         <div className="absolute top-5 left-1/2 -translate-x-1/2 pointer-events-none">
           <div className="px-6 py-2 rounded-full bg-green-600/90 text-white font-display font-bold text-xl tracking-widest shadow-2xl">
@@ -274,7 +288,7 @@ export function RubiksCube3D() {
               <LanguageSwitch />
             </div>
             <SizeSelector n={model.n} onChange={handleSize} disabled={isAnimating} />
-            <ActionPanel onScramble={handleScramble} onReset={handleReset} isAnimating={isAnimating} />
+            <ActionPanel onScramble={handleScramble} onReset={handleReset} onScan={() => setScanOpen(true)} isAnimating={isAnimating} />
           </div>
           <div className="panel overflow-y-auto">
             <div className="flex gap-1 bg-black/40 rounded-lg p-1">
@@ -293,7 +307,7 @@ export function RubiksCube3D() {
         <div className="panel rounded-t-xl rounded-b-none p-3 gap-3 max-h-[55dvh]">
           <div className="flex items-center gap-2">
             <div className="flex-1">
-              <ActionPanel onScramble={handleScramble} onReset={handleReset} isAnimating={isAnimating} compact />
+              <ActionPanel onScramble={handleScramble} onReset={handleReset} onScan={() => setScanOpen(true)} isAnimating={isAnimating} compact />
             </div>
             <button
               onClick={() => setSheetOpen((o) => !o)}

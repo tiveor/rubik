@@ -1,7 +1,7 @@
 import React from 'react';
 import { useI18n } from '../i18n';
 
-export function ActionPanel({ onScramble, onReset, isAnimating, compact = false }) {
+export function ActionPanel({ onScramble, onReset, onScan, isAnimating, compact = false }) {
   const { t } = useI18n();
   const size = compact ? 'py-2 text-sm' : '';
   return (
@@ -20,6 +20,15 @@ export function ActionPanel({ onScramble, onReset, isAnimating, compact = false 
       >
         {t('actions.reset')}
       </button>
+      {onScan && (
+        <button
+          onClick={onScan}
+          disabled={isAnimating}
+          className={`action-btn ${size} col-span-2 bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50 disabled:cursor-not-allowed`}
+        >
+          {t('actions.scan')}
+        </button>
+      )}
     </div>
   );
 }
