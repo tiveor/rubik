@@ -1,41 +1,21 @@
-import * as THREE from 'three';
-import { CUBE_SIZE, SPACING, EPSILON } from './constants';
+import { unitFor, toGrid } from './cubeCreator';
+
+const AXES = ['x', 'y', 'z'];
 
 /**
- * Find cubies that match the layer being rotated
+ * Find the cubies in the layers a move turns.
  * @param {THREE.Mesh[]} allCubies - All cube pieces
- * @param {Object} moveData - Move definition with axis and layer
+ * @param {Object} moveData - { axis, side, depths } from moveData()
+ * @param {number} n - Cube size
  * @returns {THREE.Mesh[]} Matching cubies
  */
-export function findActiveCubies(allCubies, moveData) {
-  const activeCubies = [];
-
-  if (moveData.layer === 0) return [...allCubies];
-
-  allCubies.forEach(cubie => {
-    const pos = cubie.position;
-    let matches = false;
-
-    if (moveData.axis === 'x') {
-      if (Math.abs(pos.x - moveData.layer * (CUBE_SIZE + SPACING)) < EPSILON) {
-        matches = true;
-      }
-    } else if (moveData.axis === 'y') {
-      if (Math.abs(pos.y - moveData.layer * (CUBE_SIZE + SPACING)) < EPSILON) {
-        matches = true;
-      }
-    } else if (moveData.axis === 'z') {
-      if (Math.abs(pos.z - moveData.layer * (CUBE_SIZE + SPACING)) < EPSILON) {
-        matches = true;
-      }
-    }
-
-    if (matches) {
-      activeCubies.push(cubie);
-    }
+export function findActiveCubies(allCubies, moveData, n) {
+  if (moveData.side === 0) return [...allCubies];
+  return allCubies.filter((cubie) => {
+    const c = toGrid(cubie.position[moveData.axis], n);
+    const depth = (n - 1 - moveData.side * c) / 2 + 1;
+    return moveData.depths.includes(depth);
   });
-
-  return activeCubies;
 }
 
 /**
@@ -43,61 +23,43 @@ export function findActiveCubies(allCubies, moveData) {
  * @param {Object} params - Animation parameters
  * @returns {Promise} Resolves when animation completes
  */
-export function animateRotation({
-  pivot,
-  scene,
-  activeCubies,
-  moveData,
-  duration
-}) {
+export function animateRotation({ pivot, scene, activeCubies, moveData, duration, n }) {
   return new Promise((resolve) => {
-    // Reset pivot
     pivot.rotation.set(0, 0, 0);
     pivot.position.set(0, 0, 0);
     scene.add(pivot);
+    activeCubies.forEach((cubie) => pivot.attach(cubie));
 
-    // Attach cubies to pivot
-    activeCubies.forEach(cubie => {
-      pivot.attach(cubie);
-    });
-
-    const startRot = 0;
     const targetRot = moveData.angle;
-    const startTime = Date.now();
+    const startTime = performance.now();
+    const half = unitFor(n) / 2;
 
     function animate() {
-      const now = Date.now();
-      let progress = (now - startTime) / duration;
+      let progress = (performance.now() - startTime) / duration;
       if (progress > 1) progress = 1;
-
-      const currentAngle = startRot + (targetRot - startRot) * progress;
-
-      if (moveData.axis === 'x') pivot.rotation.x = currentAngle;
-      if (moveData.axis === 'y') pivot.rotation.y = currentAngle;
-      if (moveData.axis === 'z') pivot.rotation.z = currentAngle;
+      // Ease in-out so turns start and stop softly.
+      const eased = progress < 0.5 ? 2 * progress * progress : 1 - (-2 * progress + 2) ** 2 / 2;
+      pivot.rotation[moveData.axis] = targetRot * eased;
 
       if (progress < 1) {
         requestAnimationFrame(animate);
-      } else {
-        // Cleanup: detach from pivot and snap to grid
-        activeCubies.forEach(cubie => {
-          scene.attach(cubie);
-
-          // Round positions to prevent drift
-          cubie.position.x = Math.round(cubie.position.x / (CUBE_SIZE + SPACING)) * (CUBE_SIZE + SPACING);
-          cubie.position.y = Math.round(cubie.position.y / (CUBE_SIZE + SPACING)) * (CUBE_SIZE + SPACING);
-          cubie.position.z = Math.round(cubie.position.z / (CUBE_SIZE + SPACING)) * (CUBE_SIZE + SPACING);
-
-          // Round rotations
-          cubie.rotation.x = Math.round(cubie.rotation.x / (Math.PI / 2)) * (Math.PI / 2);
-          cubie.rotation.y = Math.round(cubie.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
-          cubie.rotation.z = Math.round(cubie.rotation.z / (Math.PI / 2)) * (Math.PI / 2);
-
-          cubie.updateMatrixWorld();
-        });
-
-        resolve();
+        return;
       }
+      // Detach from the pivot and snap to the grid to prevent drift.
+      activeCubies.forEach((cubie) => {
+        // A cube rebuilt mid-turn leaves its old cubies on the pivot: drop them.
+        if (cubie.userData.disposed) {
+          pivot.remove(cubie);
+          return;
+        }
+        scene.attach(cubie);
+        AXES.forEach((a) => {
+          cubie.position[a] = toGrid(cubie.position[a], n) * half;
+          cubie.rotation[a] = Math.round(cubie.rotation[a] / (Math.PI / 2)) * (Math.PI / 2);
+        });
+        cubie.updateMatrixWorld();
+      });
+      resolve();
     }
 
     animate();
@@ -108,13 +70,12 @@ export function animateRotation({
  * Dims every cubie except the ones at the given positions.
  * @param {THREE.Mesh[]} cubies - All cube pieces
  * @param {number[][] | null} positions - Model positions (doubled coordinates); null clears
+ * @param {number} n - Cube size
  */
-export function setHighlight(cubies, positions) {
-  const keys = positions ? new Set(positions.map((p) => p.map((c) => c / 2).join(','))) : null;
+export function setHighlight(cubies, positions, n) {
+  const keys = positions ? new Set(positions.map((p) => p.join(','))) : null;
   cubies.forEach((cubie) => {
-    const k = ['x', 'y', 'z']
-      .map((a) => Math.round(cubie.position[a] / (CUBE_SIZE + SPACING)))
-      .join(',');
+    const k = AXES.map((a) => toGrid(cubie.position[a], n)).join(',');
     const dim = keys !== null && !keys.has(k);
     cubie.material.forEach((mat) => {
       if (!mat.userData.baseColor) mat.userData.baseColor = mat.color.clone();

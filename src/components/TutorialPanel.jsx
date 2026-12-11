@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useI18n } from '../i18n';
-import { solve, stageOf } from '../core/solver';
+import { solve, stageOf, ALGORITHMS } from '../core/solver';
 import { parseMove } from '../core/notation';
-import { STEPS, stageNumber, STAGE_COUNT } from '../tutorial/steps';
+import { algorithmsFor, stageNumber, stageCount } from '../tutorial/steps';
 
 function describeMove(move, t) {
   const { face, amount } = parseMove(move);
@@ -11,25 +11,30 @@ function describeMove(move, t) {
 }
 
 export function TutorialPanel({ model, isAnimating, run }) {
-  const { t } = useI18n();
+  const { t, has } = useI18n();
   const [showHint, setShowHint] = useState(false);
-  const stage = stageOf(model);
-  const next = useMemo(() => {
+  const { stage, next, failed } = useMemo(() => {
     try {
-      return solve(model)[0] || null;
+      return { stage: stageOf(model), next: solve(model)[0] || null, failed: false };
     } catch (err) {
       console.error(err);
-      return null;
+      return { stage: null, next: null, failed: true };
     }
   }, [model]);
+  // Size-specific text when there is one (e.g. stage.firstLayer.goal.n2).
+  const text = (key) => (has(`${key}.n${model.n}`) ? t(`${key}.n${model.n}`) : t(key));
 
   useEffect(() => setShowHint(false), [model]);
+
+  if (failed) {
+    return <p className="text-sm text-red-400 leading-relaxed">{t('solve.error')}</p>;
+  }
 
   if (stage === 'solved') {
     return <p className="text-sm text-green-400 leading-relaxed">{t('learn.solved')}</p>;
   }
 
-  const step = STEPS[stage];
+  const algorithms = algorithmsFor(stage, model.n, ALGORITHMS);
   const hintMove = next?.moves[0];
 
   const doIt = () => {
@@ -40,15 +45,15 @@ export function TutorialPanel({ model, isAnimating, run }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="text-xs uppercase tracking-widest text-orange-400">
-        {t('learn.stage', { n: stageNumber(stage), total: STAGE_COUNT })}
+        {t('learn.stage', { n: stageNumber(stage, model.n), total: stageCount(model.n) })}
       </div>
       <h3 className="text-lg font-bold text-white -mt-2">{t(`stage.${stage}.title`)}</h3>
-      <p className="text-sm text-zinc-200 leading-relaxed">{t(`stage.${stage}.goal`)}</p>
-      <p className="text-xs text-zinc-400 leading-relaxed">{t(`stage.${stage}.how`)}</p>
+      <p className="text-sm text-zinc-200 leading-relaxed">{text(`stage.${stage}.goal`)}</p>
+      <p className="text-xs text-zinc-400 leading-relaxed">{text(`stage.${stage}.how`)}</p>
 
-      {step.algorithms.length > 0 && (
+      {algorithms.length > 0 && (
         <div className="flex flex-col gap-1">
-          {step.algorithms.map((a) => (
+          {algorithms.map((a) => (
             <div key={a.moves} className="flex items-baseline gap-2 text-sm">
               <span className="text-zinc-400 text-xs">{a.label ? t(a.label) : t('learn.algorithm')}:</span>
               <code className="font-mono text-orange-200 bg-black/40 px-1.5 py-0.5 rounded">{a.moves}</code>

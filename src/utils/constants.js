@@ -16,14 +16,12 @@ export const COLORS = {
   B: 0x0045ad     // Blue (Back face)
 };
 
-// Move animation data from notation: axis, layer (+1 / -1, 0 = whole cube)
+// Move animation data from notation: axis, side (+1 / -1, 0 = whole cube), layers
 // and the angle, using the same right-hand rule as the cube model.
 const AXES = ['x', 'y', 'z'];
 
 export function moveData(notation) {
-  const { axis, side, quarters } = parseMove(notation);
-  return { axis: AXES[axis], layer: side, angle: (quarters * Math.PI) / 2 };
+  const { axis, side, quarters, depths } = parseMove(notation);
+  return { axis: AXES[axis], side, depths, angle: (quarters * Math.PI) / 2 };
 }
 
-// Epsilon for floating point comparisons
-export const EPSILON = 0.1;

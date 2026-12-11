@@ -5,6 +5,7 @@ import { applyMove, createCube } from '../core/cube';
 import { randomScramble } from '../core/scramble';
 
 const SCRAMBLE_SPEED = 60;
+const SCRAMBLE_LENGTH = { 2: 12, 3: 20, 4: 40, 5: 60 };
 
 /**
  * Keeps the logical cube model and animates every move on the 3D cubies.
@@ -31,12 +32,14 @@ export function useRubiksCube(sceneRef, pivotRef, cubiesRef) {
     const step = async () => {
       if (generation !== generationRef.current) return;
       const data = moveData(notation);
+      const n = modelRef.current.n;
       await animateRotation({
         pivot: pivotRef.current,
         scene: sceneRef.current,
-        activeCubies: findActiveCubies(cubiesRef.current, data),
+        activeCubies: findActiveCubies(cubiesRef.current, data, n),
         moveData: data,
         duration,
+        n,
       });
       if (generation !== generationRef.current) return;
       modelRef.current = applyMove(modelRef.current, notation);
@@ -63,22 +66,27 @@ export function useRubiksCube(sceneRef, pivotRef, cubiesRef) {
   const scramble = useCallback(() => {
     if (pendingRef.current > 0) return Promise.resolve();
     addMarker('scramble');
-    const moves = randomScramble(20);
+    const n = modelRef.current.n;
+    const moves = randomScramble(SCRAMBLE_LENGTH[n] ?? 20, Math.random, n);
     return Promise.all(moves.map((m) => run(m, { duration: SCRAMBLE_SPEED })));
   }, [run, addMarker]);
 
-  /** Drops queued moves and returns the model to solved. The caller rebuilds the cubies. */
-  const reset = useCallback(() => {
+  /**
+   * Drops queued moves and replaces the model: a solved cube of the same size
+   * (reset), another size, or a scanned state. The caller rebuilds the cubies.
+   */
+  const load = useCallback((next, { marker = null, touched: isTouched = false } = {}) => {
     generationRef.current += 1;
     pendingRef.current = 0;
     chainRef.current = Promise.resolve();
-    modelRef.current = createCube(3);
-    setModel(modelRef.current);
-    setHistory([]);
-    setTouched(false);
+    modelRef.current = next;
+    setModel(next);
+    setHistory(marker ? [{ type: marker }] : []);
+    setTouched(isTouched);
     setIsAnimating(false);
-    return true;
   }, []);
+
+  const reset = useCallback(() => load(createCube(modelRef.current.n)), [load]);
 
   return {
     model,
@@ -89,6 +97,7 @@ export function useRubiksCube(sceneRef, pivotRef, cubiesRef) {
     queueMove,
     scramble,
     reset,
+    load,
     addMarker,
   };
 }

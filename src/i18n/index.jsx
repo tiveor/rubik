@@ -27,7 +27,9 @@ export function I18nProvider({ children }) {
     return text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
   }, [lang]);
 
-  return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>;
+  const has = useCallback((key) => key in DICTS[lang] || key in DICTS.en, [lang]);
+
+  return <I18nContext.Provider value={{ lang, setLang, t, has }}>{children}</I18nContext.Provider>;
 }
 
 export function useI18n() {

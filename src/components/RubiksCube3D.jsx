@@ -5,7 +5,7 @@ import { createRubiksCube, clearCubies } from '../utils/cubeCreator';
 import { setHighlight } from '../utils/rotationHandler';
 import { useRubiksCube } from '../hooks/useRubiksCube';
 import { useSolutionPlayer } from '../hooks/useSolutionPlayer';
-import { isSolved } from '../core/cube';
+import { createCube, isSolved } from '../core/cube';
 import { stageOf } from '../core/solver';
 import { STEPS } from '../tutorial/steps';
 import { useI18n } from '../i18n';
@@ -15,6 +15,7 @@ import { HistoryLog } from './HistoryLog';
 import { SolvePanel } from './SolvePanel';
 import { TutorialPanel } from './TutorialPanel';
 import { LanguageSwitch } from './LanguageSwitch';
+import { SizeSelector } from './SizeSelector';
 
 const KEY_FACES = { u: 'U', d: 'D', f: 'F', b: 'B', r: 'R', l: 'L' };
 
@@ -28,7 +29,7 @@ export function RubiksCube3D() {
   const pivotRef = useRef(new THREE.Object3D());
   const animationFrameRef = useRef(null);
 
-  const [needsReset, setNeedsReset] = useState(false);
+  const [buildRequest, setBuildRequest] = useState(0);
   const [cubeVersion, setCubeVersion] = useState(0);
   const [tab, setTab] = useState('solve');
   const [mobileTab, setMobileTab] = useState('controls');
@@ -43,9 +44,10 @@ export function RubiksCube3D() {
     run,
     queueMove,
     scramble,
-    reset,
+    load,
     addMarker,
   } = useRubiksCube(sceneRef, pivotRef, cubiesRef);
+  const modelForBuildRef = useRef(model);
 
   const player = useSolutionPlayer({ model, run, addMarker });
   const playerActive = Boolean(player.plan?.flat);
@@ -104,7 +106,7 @@ export function RubiksCube3D() {
     scene.add(pivotRef.current);
 
     // Create cube
-    cubiesRef.current = createRubiksCube(scene);
+    cubiesRef.current = createRubiksCube(scene, modelForBuildRef.current);
 
     // Animation loop
     function animate() {
@@ -148,29 +150,26 @@ export function RubiksCube3D() {
     };
   }, []);
 
-  // Handle reset
+  // Rebuild the cubies from the model after a reset, a size change or a scan.
   useEffect(() => {
-    if (needsReset && sceneRef.current) {
-      // Clear old cubies
-      clearCubies(sceneRef.current, cubiesRef.current);
-      
-      // Create new cube
-      cubiesRef.current = createRubiksCube(sceneRef.current);
-      
-      // Reset pivot
-      pivotRef.current.rotation.set(0, 0, 0);
-      
-      setNeedsReset(false);
-      setCubeVersion((v) => v + 1);
-    }
-  }, [needsReset]);
+    if (buildRequest === 0 || !sceneRef.current) return;
+    clearCubies(sceneRef.current, cubiesRef.current);
+    cubiesRef.current = createRubiksCube(sceneRef.current, modelForBuildRef.current);
+    pivotRef.current.rotation.set(0, 0, 0);
+    setCubeVersion((v) => v + 1);
+  }, [buildRequest]);
 
-  const handleReset = () => {
+  /** Replaces the cube shown with this model and rebuilds the 3D pieces. */
+  const showModel = (next, options) => {
     player.close();
-    const shouldReset = reset();
-    if (shouldReset) {
-      setNeedsReset(true);
-    }
+    load(next, options);
+    modelForBuildRef.current = next;
+    setBuildRequest((r) => r + 1);
+  };
+
+  const handleReset = () => showModel(createCube(model.n));
+  const handleSize = (n) => {
+    if (n !== model.n) showModel(createCube(n));
   };
 
   // Moves made outside the solution player make its plan stale.
@@ -190,9 +189,14 @@ export function RubiksCube3D() {
   // Highlight the pieces the current tutorial stage works on.
   useEffect(() => {
     if (isAnimating) return;
-    const stage = stageOf(model);
+    let stage = 'solved';
+    try {
+      stage = stageOf(model);
+    } catch {
+      // No solver for this position: show the cube without highlights.
+    }
     const highlight = learning && stage !== 'solved' ? STEPS[stage]?.highlight : null;
-    setHighlight(cubiesRef.current, highlight ? highlight(model) : null);
+    setHighlight(cubiesRef.current, highlight ? highlight(model) : null, model.n);
   }, [model, learning, isAnimating, cubeVersion]);
 
   // Keyboard: face letters, Shift for counter-clockwise.
@@ -225,7 +229,7 @@ export function RubiksCube3D() {
   );
 
   const tabBody = (id) => {
-    if (id === 'controls') return <ControlPanel onMove={manualMove} isAnimating={isAnimating} bare />;
+    if (id === 'controls') return <ControlPanel onMove={manualMove} isAnimating={isAnimating} n={model.n} bare />;
     if (id === 'solve') return <SolvePanel player={player} isAnimating={isAnimating} />;
     return (
       <TutorialPanel
@@ -252,7 +256,7 @@ export function RubiksCube3D() {
       {/* Desktop */}
       <div className="absolute inset-0 hidden lg:flex justify-between p-5 pointer-events-none">
         <div className="pointer-events-auto flex flex-col">
-          <ControlPanel onMove={manualMove} isAnimating={isAnimating} />
+          <ControlPanel onMove={manualMove} isAnimating={isAnimating} n={model.n} />
           <div className="panel mt-4 flex-1 max-h-[40vh]">
             <h2 className="m-0 mb-2 text-xl text-center text-orange-400 uppercase tracking-[0.2em] font-display font-bold">
               {t('history.title')}
@@ -269,6 +273,7 @@ export function RubiksCube3D() {
               </h1>
               <LanguageSwitch />
             </div>
+            <SizeSelector n={model.n} onChange={handleSize} disabled={isAnimating} />
             <ActionPanel onScramble={handleScramble} onReset={handleReset} isAnimating={isAnimating} />
           </div>
           <div className="panel overflow-y-auto">
@@ -301,6 +306,7 @@ export function RubiksCube3D() {
           </div>
           {sheetOpen && (
             <>
+              <SizeSelector n={model.n} onChange={handleSize} disabled={isAnimating} />
               <div className="flex gap-1 bg-black/40 rounded-lg p-1">
                 {['controls', 'solve', 'learn'].map((id) => tabButton(id, mobileTab, setMobileTab))}
               </div>
