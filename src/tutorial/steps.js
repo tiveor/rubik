@@ -1,7 +1,7 @@
 // What the tutorial shows for each stage: the algorithms it uses, which pieces
 // to highlight, and the order of the stages for each cube size.
 
-import { ALGORITHMS } from '../core/solver';
+import { ALGORITHMS, PARITY_ALGORITHMS, SMALL_ALGORITHMS, STAGE_ORDERS } from '../core/solver';
 import { getCubies, kindOf, stickersOf } from '../core/solver/pieces';
 
 const withColor = (kind, test) => (cube) =>
@@ -37,25 +37,22 @@ export const STEPS = {
   yellowCornersOrient: { algorithms: [{ moves: ALGORITHMS.cornerTwist }], highlight: withColor('corner', hasY) },
 };
 
-const THREE_STAGES = [
-  'orient', 'cross', 'firstLayer', 'flip', 'secondLayer',
-  'yellowCross', 'yellowEdges', 'yellowCornersPosition', 'yellowCornersOrient',
-];
-
-export const STAGE_ORDERS = {
-  2: ['orient', 'firstLayer', 'flip', 'yellowFace', 'yellowCornersPosition'],
-  3: THREE_STAGES,
-  4: ['centers', 'edgePairing', 'orient', 'cross', 'firstLayer', 'flip', 'secondLayer',
-    'parityOLL', 'yellowCross', 'parityPLL', 'yellowEdges', 'yellowCornersPosition', 'yellowCornersOrient'],
-  5: ['centers', 'edgePairing', ...THREE_STAGES],
-};
+export { STAGE_ORDERS };
 
 export const stageNumber = (stage, n) => STAGE_ORDERS[n].indexOf(stage) + 1;
 export const stageCount = (n) => STAGE_ORDERS[n].length;
 
-/** Algorithms for a stage, preferring ones the solver publishes for this size. */
-export function algorithmsFor(stage, n, solverAlgorithms = {}) {
-  const own = solverAlgorithms[`${stage}.n${n}`] || solverAlgorithms[stage];
-  if (own) return (Array.isArray(own) ? own : [own]).map((moves) => (typeof moves === 'string' ? { moves } : moves));
+// Algorithms that differ by size, keyed by stage (and `.n<size>` when size-specific).
+const SIZE_ALGORITHMS = {
+  'yellowFace.n2': SMALL_ALGORITHMS.sune,
+  'yellowCornersPosition.n2': SMALL_ALGORITHMS.cornerSwap,
+  parityOLL: PARITY_ALGORITHMS.ollParity,
+  parityPLL: PARITY_ALGORITHMS.pllParity,
+};
+
+/** Algorithms the tutorial shows for a stage on an N×N cube. */
+export function algorithmsFor(stage, n) {
+  const own = SIZE_ALGORITHMS[`${stage}.n${n}`] || SIZE_ALGORITHMS[stage];
+  if (own) return [{ moves: own }];
   return STEPS[stage]?.algorithms ?? [];
 }

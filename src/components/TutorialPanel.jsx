@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useI18n } from '../i18n';
-import { solve, stageOf, ALGORITHMS } from '../core/solver';
+import { solve, stageOf } from '../core/solver';
 import { parseMove } from '../core/notation';
 import { algorithmsFor, stageNumber, stageCount } from '../tutorial/steps';
 
@@ -34,7 +34,7 @@ export function TutorialPanel({ model, isAnimating, run }) {
     return <p className="text-sm text-green-400 leading-relaxed">{t('learn.solved')}</p>;
   }
 
-  const algorithms = algorithmsFor(stage, model.n, ALGORITHMS);
+  const algorithms = algorithmsFor(stage, model.n);
   const hintMove = next?.moves[0];
 
   const doIt = () => {
