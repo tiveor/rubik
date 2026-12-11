@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { applyMoves, createCube, isSolved } from '../cube';
+import { parseMove } from '../notation';
+import { solve, stageOf, STAGE_ORDERS } from '../solver';
+import { randomScramble } from '../scramble';
+
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+/** Solves, checks the stage contract and returns timing and move counts. */
+function check(scrambled) {
+  const t0 = performance.now();
+  const stages = solve(scrambled);
+  const ms = performance.now() - t0;
+  let cube = scrambled;
+  const order = STAGE_ORDERS[scrambled.n];
+  let lastIndex = -1;
+  for (const { stage, moves } of stages) {
+    expect(order).toContain(stage);
+    expect(stageOf(cube)).toBe(stage);
+    cube = applyMoves(cube, moves);
+    expect(stageOf(cube)).not.toBe(stage);
+    const index = order.indexOf(stage);
+    expect(index).toBeGreaterThan(lastIndex);
+    lastIndex = index;
+  }
+  expect(isSolved(cube)).toBe(true);
+  expect(stageOf(cube)).toBe('solved');
+  return { ms, moves: stages.reduce((sum, s) => sum + s.moves.length, 0), stages };
+}
+
+const stats = (runs) => {
+  const moves = runs.map((r) => r.moves).sort((a, b) => a - b);
+  return {
+    slowestMs: Math.round(Math.max(...runs.map((r) => r.ms))),
+    medianMoves: moves[Math.floor(moves.length / 2)],
+    maxMoves: moves[moves.length - 1],
+  };
+};
+
+describe.each([2])('size %i', (n) => {
+  it('returns no stages for a solved cube', () => {
+    expect(solve(createCube(n))).toEqual([]);
+    expect(stageOf(createCube(n))).toBe('solved');
+  });
+});
+
+describe('2×2 solver', () => {
+  it('solves 300 random scrambles, every stage finishing its own goal', () => {
+    const rand = seeded(2);
+    const runs = [];
+    for (let i = 0; i < 300; i++) runs.push(check(applyMoves(createCube(2), randomScramble(15, rand, 2))));
+    const s = stats(runs);
+    console.log('2×2', s);
+    expect(s.slowestMs).toBeLessThan(250);
+  });
+
+  it('uses only outer face turns and rotations', () => {
+    const rand = seeded(3);
+    for (let i = 0; i < 20; i++) {
+      const { stages } = check(applyMoves(createCube(2), randomScramble(15, rand, 2)));
+      for (const m of stages.flatMap((s) => s.moves)) {
+        const { depths } = parseMove(m);
+        expect(depths === null || (depths.length === 1 && depths[0] === 1)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('positions reached with whole-cube rotations', () => {
+  it.each([2])('size %i', (n) => {
+    const rand = seeded(100 + n);
+    for (let i = 0; i < 10; i++) {
+      const moves = [...randomScramble(30, rand, n), ['x', 'y', 'z', "x'", 'z2'][i % 5]];
+      check(applyMoves(createCube(n), moves));
+    }
+  });
+});
+
+describe('stageOf from mid-solve positions', () => {
+  it.each([2])('size %i: a few extra turns after any stage still solve', (n) => {
+    const rand = seeded(500 + n);
+    for (let i = 0; i < 8; i++) {
+      const scrambled = applyMoves(createCube(n), randomScramble(30, rand, n));
+      const stages = solve(scrambled);
+      const cut = Math.floor(rand() * stages.length);
+      const mid = applyMoves(scrambled, stages.slice(0, cut).flatMap((s) => s.moves));
+      check(applyMoves(mid, randomScramble(2, rand, n)));
+    }
+  });
+});
+
+describe('randomScramble', () => {
+  it('keeps 3×3 scrambles to face turns', () => {
+    const moves = randomScramble(50, seeded(1));
+    expect(moves.every((m) => /^[UDFBRL](2|')?$/.test(m))).toBe(true);
+  });
+
+  it('mixes inner and wide turns into big-cube scrambles', () => {
+    const moves = randomScramble(200, seeded(1), 5);
+    expect(moves.some((m) => /^\d[UDFBRL](2|')?$/.test(m))).toBe(true);
+    expect(moves.some((m) => /w/.test(m))).toBe(true);
+    expect(moves.every((m) => parseMove(m))).toBeTruthy();
+  });
+});
